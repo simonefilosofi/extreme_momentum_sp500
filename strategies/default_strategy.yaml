@@ -1,0 +1,25 @@
+# Default strategy. Compare every proposed improvement against this.
+name: top3_prior_year_winners_35pct_portfolio_stop
+universe: S&P 500 members on the last trading day of the prior year (point-in-time)
+ranking: total return over the prior calendar year (adjusted close)
+holdings: 3
+weighting: equal initial weight, no rebalancing during the year
+rebalance: annual, decided at the December close
+execution: next close after the decision (no lookahead)
+stop_loss:
+  level: 0.35
+  applies_to: whole portfolio
+  reference: January entry value
+  checked: daily close
+  exit: next close after the breach
+  after_exit: hold cash until next January
+cash_return: 0
+leverage: none
+transaction_cost_bp_per_trade: 10
+data:
+  source: https://github.com/Johnbrick123/sp500-data
+  prices: data/prices/  # yearly parquet parts, read together with pd.read_parquet
+  membership: data/membership_intervals.parquet  # members.parquet is sparsely sampled
+  no_trade_days: data/no_trade_days.csv
+  risk_free: data/TB3MS.csv
+previous_default: top1_prior_year_winner_35pct_stop

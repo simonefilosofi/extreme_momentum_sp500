@@ -1,0 +1,40 @@
+# Preset (not the default): lower-drawdown variant of the Top 3 strategy.
+# Each stock is monitored on its own with a 50-day moving average, checked every day.
+name: top3_prior_year_winners_per_stock_sma50_daily
+based_on: top3_prior_year_winners_35pct_portfolio_stop   # default_strategy.yaml
+universe: S&P 500 members on the last trading day of the prior year (point-in-time), tradeable that day, >=200 valid daily returns in the last 252
+ranking: total return over the last 252 trading days to the December close, latest month included (mom12_0, adjusted close)
+holdings: 3
+weighting: equal initial weight, no rebalancing during the year
+rebalance: annual, decided at the December close
+execution: next close after the decision (no lookahead)
+per_stock_signal:
+  rule: +1 (hold) if the stock's close is above its 50-day simple moving average, else 0 (cash)
+  moving_average_days: 50          # history before the January entry is used
+  checked: daily close
+  trade: next close after the signal changes
+  re_entry: yes, when the close is back above the SMA50
+  exited_money: stays in cash (not reinvested in the other picks)
+portfolio_stop: none
+cash_return: 0
+leverage: none
+transaction_cost_bp_per_trade: 10
+data:
+  source: https://github.com/Johnbrick123/sp500-data
+  prices: data/prices/  # yearly parquet parts, read together with pd.read_parquet
+  membership: data/membership_intervals.parquet  # members.parquet is sparsely sampled
+  no_trade_days: data/no_trade_days.csv
+  risk_free: data/TB3MS.csv
+research_script: research/27_perstock.py  # sim(kind='sma', p=50, freq='D', pstop=None)
+results_backtest:   # 10bp per trade; 2016-2025 was seen before this preset was chosen (post-test)
+  train_1972_2000:      {cagr: 15.6, sharpe: 0.45, max_drawdown: -60.7}
+  validation_2001_2015: {cagr: 7.8,  sharpe: 0.41, max_drawdown: -37.9}
+  post_test_2016_2025:  {cagr: 19.8, sharpe: 0.74, max_drawdown: -34.4}
+  1997_2025:            {cagr: 14.8, sharpe: 0.61, max_drawdown: -44.7}
+  1972_2025:            {cagr: 14.1, sharpe: 0.50, max_drawdown: -60.7}
+  per_stock_exits_1972_2025: 1286
+caveats:
+  - Sharpe vs the default is lower in 2016-2025, significantly so (bootstrap p=0.001); never significantly higher in any period
+  - Sharpe vs SPY not significant in any period
+  - About 24 trades a year, so results are sensitive to costs
+  - Selected from 31 per-stock rules; ranked first by min(train, validation) Sharpe only because of its validation Sharpe
