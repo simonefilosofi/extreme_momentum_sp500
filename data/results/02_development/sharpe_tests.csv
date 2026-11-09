@@ -1,0 +1,29 @@
+period,final,vs,sharpe_diff,p_value
+1985-2018 (judge; benchmark = EW members before 1995),Full-grid ensemble,Best-1,0.18997284239110918,0.0356
+"1995-2000 (train, vs SPY)",Full-grid ensemble,Best-1,-0.2314370640644785,0.8274
+"2001-2018 (validation, vs SPY)",Full-grid ensemble,Best-1,0.5638089257956973,0.0004
+1995-2018 (vs SPY),Full-grid ensemble,Best-1,0.3447933637499448,0.007
+1985-2018 (judge; benchmark = EW members before 1995),Full-grid ensemble,Ensemble top-5,0.10223559921588565,0.0866
+"1995-2000 (train, vs SPY)",Full-grid ensemble,Ensemble top-5,-0.020206842318600482,0.5424
+"2001-2018 (validation, vs SPY)",Full-grid ensemble,Ensemble top-5,0.3363046401711636,0.0028
+1995-2018 (vs SPY),Full-grid ensemble,Ensemble top-5,0.2124771826030532,0.0126
+1985-2018 (judge; benchmark = EW members before 1995),Full-grid ensemble,Ensemble top-10,0.115245795301117,0.0498
+"1995-2000 (train, vs SPY)",Full-grid ensemble,Ensemble top-10,0.07043499261012542,0.3234
+"2001-2018 (validation, vs SPY)",Full-grid ensemble,Ensemble top-10,0.29267211820980144,0.003
+1995-2018 (vs SPY),Full-grid ensemble,Ensemble top-10,0.2113093276061736,0.0124
+1985-2018 (judge; benchmark = EW members before 1995),Full-grid ensemble,Ensemble top-20,0.08758963884458049,0.096
+"1995-2000 (train, vs SPY)",Full-grid ensemble,Ensemble top-20,0.06458938767282285,0.3232
+"2001-2018 (validation, vs SPY)",Full-grid ensemble,Ensemble top-20,0.2607714454931187,0.0044
+1995-2018 (vs SPY),Full-grid ensemble,Ensemble top-20,0.18779398956003568,0.015
+1985-2018 (judge; benchmark = EW members before 1995),Full-grid ensemble,Neighbourhood best,0.29605855546266596,0.024
+"1995-2000 (train, vs SPY)",Full-grid ensemble,Neighbourhood best,0.5839987146984713,0.0432
+"2001-2018 (validation, vs SPY)",Full-grid ensemble,Neighbourhood best,0.10722801298143125,0.3256
+1995-2018 (vs SPY),Full-grid ensemble,Neighbourhood best,0.26486410490071105,0.072
+1985-2018 (judge; benchmark = EW members before 1995),Full-grid ensemble,Reference Top3/12m/35%,0.06994725462407547,0.251
+"1995-2000 (train, vs SPY)",Full-grid ensemble,Reference Top3/12m/35%,-0.1364480652274278,0.7128
+"2001-2018 (validation, vs SPY)",Full-grid ensemble,Reference Top3/12m/35%,0.11201769663016792,0.2214
+1995-2018 (vs SPY),Full-grid ensemble,Reference Top3/12m/35%,0.03744173433482412,0.3724
+1985-2018 (judge; benchmark = EW members before 1995),Full-grid ensemble,Benchmark,0.14785716431728824,0.1272
+"1995-2000 (train, vs SPY)",Full-grid ensemble,Benchmark,0.10932984492487274,0.3378
+"2001-2018 (validation, vs SPY)",Full-grid ensemble,Benchmark,0.2011180941406706,0.1314
+1995-2018 (vs SPY),Full-grid ensemble,Benchmark,0.20925293719064064,0.0884

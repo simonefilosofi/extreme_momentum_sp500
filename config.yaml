@@ -1,0 +1,60 @@
+# Single configuration file for the project. Every script reads its settings from here.
+seed: 42
+
+data:
+  prices: data/prices
+  membership: data/membership_intervals.parquet
+  no_trade_days: data/no_trade_days.csv
+  risk_free: data/TB3MS.csv
+  benchmark_ticker: SPY          # total return (adjusted close) from 1995; equal-weight S&P 500 members before
+                                 # (used by the market filter and labelled as such, never reported as "SPY")
+  results_dir: data/results
+
+universe:
+  min_valid_returns: 200         # in the last 252 trading days before the decision
+  window_days: 252
+
+execution:
+  cost_bp_per_trade: 10          # applied to traded notional
+  cash_return: 0.0
+
+market_filter:
+  sma_days: 200                  # benchmark total-return index vs its 200-day SMA, read at month-end closes
+
+# Sample split. The development scripts load data only up to development_end, so the test
+# period cannot influence any choice.
+periods:
+  development_end: "2018-12-31"
+  spy_from: 1995                 # SPY returns exist from 1995: every comparison "vs SPY" starts here
+  train: [1972, 2000]            # in-sample
+  validation: [2001, 2018]       # used to compare selection methods (together with the walk-forward years)
+  test: [2019, 2026]             # out-of-sample, run once by 03_final_test.py (2026 up to the last date)
+
+# Reference rule from the initial idea (not optimised): Top 3, 12-month momentum, 35% stop, no filter
+reference_rule:
+  n_holdings: 3
+  lookback_months: 12
+  stop: 0.35
+  market_filter: false
+
+# Walk-forward optimisation
+walk_forward:
+  first_oos_year: 1985           # each year Y uses only returns up to the decision close of Y-1
+  min_train_start: 1972
+  window: expanding              # expanding | rolling
+  rolling_years: 15
+  objective: sharpe              # score of a configuration on its past returns: sharpe | cagr | calmar
+  grid:
+    n_holdings: [2, 3, 4, 5, 7, 10, 20]   # >= 2: the brief requires at least 2 assets
+    lookback_months: [3, 6, 9, 12]
+    stop: [null, 0.10, 0.15, 0.20, 0.25, 0.35, 0.50]
+    market_filter: [false, true]
+  # Candidate selection methods (top-k by past score, equal capital; "all" = no optimisation)
+  # plus "Neighbourhood best". The final method is the one with the highest Sharpe over
+  # judge_on, chosen automatically by 02_develop.py.
+  candidate_k: [1, 5, 10, 20, all]
+  judge_on: [1985, 2018]
+
+bootstrap:                       # paired circular block bootstrap of the Sharpe difference
+  n_boot: 5000
+  block_days: 63
