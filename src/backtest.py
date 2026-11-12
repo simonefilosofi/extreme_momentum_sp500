@@ -203,7 +203,8 @@ def stitch(md: MarketData, sched: Schedule, paths_per_year: dict, cost: float,
 
 def daily_signals(md: MarketData, sched: Schedule, results: dict, chosen: dict) -> pd.DataFrame:
     """Long table (date, ticker, signal, weight) for a selection {year: [configs]}.
-    signal = +1 if at least one selected configuration holds the stock at that close, else 0.
+    signal = +1 if at least one selected configuration earns the stock's return of that day
+    (it held the stock at the previous close), else 0; stocks not listed are 0.
     weight = share of capital targeted to the stock (equal capital per configuration,
     equal weight inside a configuration, at the last (re)entry)."""
     rows = []
@@ -215,7 +216,9 @@ def daily_signals(md: MarketData, sched: Schedule, results: dict, chosen: dict) 
             w = np.zeros(len(dates))
             for c, p in zip(cs, ps):
                 if t in results["picks"][y][(c[0], c[1])]:
-                    w += p.invested / (len(cs) * c[0])
+                    # p.invested is the state after each close: shift it one day (w0 is empty
+                    # when the year starts in cash)
+                    w += np.r_[bool(p.w0), p.invested[:-1]][:len(dates)] / (len(cs) * c[0])
             rows.append(pd.DataFrame({"date": dates, "ticker": md.tickers[t],
                                       "signal": (w > 0).astype(int), "weight": w}))
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()

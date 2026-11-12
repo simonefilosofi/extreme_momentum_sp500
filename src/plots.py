@@ -49,7 +49,7 @@ def drawdown_chart(series: dict, path: Path, title: str):
     fig, ax = plt.subplots(figsize=(10, 3.2))
     for i, (name, r) in enumerate(series.items()):
         eq = (1 + r).cumprod()
-        ax.plot(100 * (eq / eq.cummax() - 1), label=name, color=SERIES[i], lw=1.4)
+        ax.plot(100 * (eq / eq.cummax().clip(lower=1) - 1), label=name, color=SERIES[i], lw=1.4)
     ax.set_title(title, loc="left")
     ax.set_ylabel("drawdown (%)")
     ax.legend(loc="lower left")

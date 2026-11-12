@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# local tooling, not part of the project
+.DS_Store
+.agents/
+.claude/
+skills-lock.json

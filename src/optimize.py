@@ -18,15 +18,22 @@ from .metrics import score
 
 def config_name(c) -> str:
     n, L, s, f = c
-    return f"N{n}_L{L}_S{'none' if s is None else int(round(s * 100))}_F{int(bool(f))}"
+    return f"N{n}_L{L}_S{'none' if s is None else int(round(s * 100))}_F{f if isinstance(f, str) else int(f)}"
 
 
 def build_grid(md: MarketData, sched: Schedule, grid: dict, uni: dict, cost_bp: float,
-               sma_days: int):
+               sma_days: int, extra_regimes: dict | None = None):
+    """extra_regimes (optional experiments): extra market-filter value -> its risk_on array.
+    The grid's configurations come first, in grid order, then those with the extra filters."""
+    extra_regimes = extra_regimes or {}
     cost = cost_bp / 1e4
-    Ns, Ls, Ss, Fs = grid["n_holdings"], grid["lookback_months"], grid["stop"], grid["market_filter"]
-    configs = list(itertools.product(Ns, Ls, Ss, Fs))
-    regime = market_regime(md, sma_days)
+    Ns, Ls, Ss = grid["n_holdings"], grid["lookback_months"], grid["stop"]
+    Fs = [*grid["market_filter"], *extra_regimes]
+    configs = list(itertools.product(Ns, Ls, Ss, grid["market_filter"])) + \
+        list(itertools.product(Ns, Ls, Ss, extra_regimes))
+    risk_on, month_end = market_regime(md, sma_days)
+    regimes = {False: None, True: (risk_on, month_end),
+               **{f: (r, month_end) for f, r in extra_regimes.items()}}
     results: dict = {"sched": sched, "paths": {}, "picks": {}}
     for y in sched.years:
         elig = eligible(md, sched.d0[y], uni["min_valid_returns"], uni["window_days"])
@@ -36,8 +43,7 @@ def build_grid(md: MarketData, sched: Schedule, grid: dict, uni: dict, cost_bp: 
             for n in Ns:
                 pk[(n, L)] = order[:n]
                 for f in Fs:
-                    for s, p in year_paths(md, sched, y, order[:n], Ss, cost,
-                                           regime if f else None).items():
+                    for s, p in year_paths(md, sched, y, order[:n], Ss, cost, regimes[f]).items():
                         yr[(n, L, s, f)] = p
         results["paths"][y], results["picks"][y] = yr, pk
     y0, y1 = sched.years[0], sched.years[-1]
@@ -88,7 +94,13 @@ def top_k(row: pd.Series, k: int) -> list:
     return [row.index[i] for i in order]
 
 
-def selection_methods(wf: dict, n_configs: int) -> dict:
+# Optional experiments (02_develop.py --experiments ...): flag -> candidate name. None was
+# selected; they are never part of the delivered system.
+EXPERIMENTS = {"beige": "Full grid + Beige Book", "beige_change": "Full grid + Beige Book change",
+               "vol_target": "Full-grid ensemble, vol-targeted"}
+
+
+def selection_methods(wf: dict, n_configs: int, experiments=()) -> dict:
     """name -> (score kind, k). Fixed in config.yaml before any result is seen."""
     out = {}
     for k in wf["candidate_k"]:
@@ -96,6 +108,9 @@ def selection_methods(wf: dict, n_configs: int) -> dict:
         name = "Best-1" if kk == 1 else ("Full-grid ensemble" if k == "all" else f"Ensemble top-{kk}")
         out[name] = ("plain", kk)
     out["Neighbourhood best"] = ("neighbour", 1)
+    # k = None: the original grid plus only the named extra filter's configurations.
+    for e in experiments:
+        out[EXPERIMENTS[e]] = ("vol_target" if e == "vol_target" else f"extended:{e}", None)
     return out
 
 

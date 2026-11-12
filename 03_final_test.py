@@ -55,14 +55,21 @@ for p, (a, b) in periods.items():
 perf_df = pd.DataFrame(rows)
 perf_df.to_csv(OUT / "performance.csv", index=False)
 
-# ------------------------------------------------------------------ tests on the test period
+# ------------------------------------------------------------------ statistical tests
 st, bt = strat.loc[T0:T1], bench.loc[T0:T1]
 diff, pval = block_bootstrap_sharpe_diff(st, bt, rf, seed=cfg["seed"], n_boot=bs["n_boot"], block=bs["block_days"])
-cand = np.array(list(sel["candidate_sharpe"].values()))
-dsr = deflated_sharpe(st, rf, n_trials=len(cand), var_trials_annual=float(np.var(cand, ddof=1)))
+# Deflated Sharpe on the judge period, where the method was picked as the best of the trials:
+# every method ever judged there counts, including the optional experiments (saved outputs).
+# The test period had one trial only, so there the plain probabilistic Sharpe vs 0 applies.
+trials = dict(sel["candidate_sharpe"])
+exp = RES / "02_development_experiments" / "selected_method.json"
+if exp.exists():
+    trials.update(json.loads(exp.read_text())["candidate_sharpe"])
+cand = np.array(list(trials.values()))
+dsr = deflated_sharpe(strat.loc[J0:J1], rf, n_trials=len(cand), var_trials_annual=float(np.var(cand, ddof=1)))
 dsr0 = deflated_sharpe(st, rf, n_trials=1, var_trials_annual=0.0)       # = probabilistic Sharpe vs 0
 tests = {"sharpe_diff_vs_spy": diff, "p_value_one_sided": pval,
-         "deflated_sharpe": dsr, "probabilistic_sharpe_vs_zero": dsr0["dsr"],
+         "deflated_sharpe_development": dsr, "probabilistic_sharpe_vs_zero": dsr0["dsr"],
          "higher_sharpe_than_spy": bool(perf(st, rf)["sharpe"] > perf(bt, rf)["sharpe"]),
          "lower_max_dd_than_spy": bool(perf(st, rf)["max_dd"] > perf(bt, rf)["max_dd"])}
 (OUT / "tests.json").write_text(json.dumps(tests, indent=2))
@@ -75,8 +82,10 @@ yr.index.name = "year"
 yr.to_csv(OUT / "yearly_returns_test.csv")
 
 # ------------------------------------------------------------------ signals (+1 / 0 per stock)
-test_years = {y: cs for y, cs in w.chosen[FINAL].items() if y >= int(T0)}
+# the first test day's return is still earned by the previous year's picks
+test_years = {y: cs for y, cs in w.chosen[FINAL].items() if y >= int(T0) - 1}
 sig = daily_signals(md, w.sched, w.results, test_years)
+sig = sig[sig.date >= T0]
 sig.to_csv(OUT / "signals_test.csv.gz", index=False)
 latest = sig[sig.date == sig.date.max()].sort_values("weight", ascending=False)
 latest.to_csv(OUT / "signals_latest.csv", index=False)
@@ -95,6 +104,6 @@ equity_chart({k: v.loc[S0:] for k, v in two.items()}, OUT / "equity_full.png",
 pd.set_option("display.width", 200)
 print("\nPerformance:\n", perf_df.round(3).to_string(index=False))
 print("\nYearly returns in the test period:\n", yr.round(3).to_string())
-print("\nTests on the test period:", json.dumps(tests, indent=1))
+print("\nTests:", json.dumps(tests, indent=1))
 print(f"\nAverage invested share in the test period: {exposure.mean():.2f}")
 print("\nLatest signals:\n", latest.round(4).to_string(index=False))

@@ -12,24 +12,34 @@ The market data are loaded with a hard cutoff at periods.development_end, so not
    The choice is saved to selected_method.json and read by 03_final_test.py.
 
 Outputs in data/results/02_development/.
+
+Optional experiments, tested and not selected (settings in config.yaml):
+    python 02_develop.py --experiments beige beige_change vol_target
+adds them as candidates (full grid plus the Beige Book level / change filter configurations;
+full grid vol-targeted) and writes to data/results/02_development_experiments/ instead, so the
+delivered results and the method read by 03_final_test.py are never touched.
 """
 from __future__ import annotations
 
+import argparse
 import json
 
 import numpy as np
 import pandas as pd
 
-from src.backtest import stitch
+from src.beige import label_agreement
 from src.data import ROOT, load_config, load_market_data
 from src.metrics import block_bootstrap_sharpe_diff, perf, sharpe, max_drawdown
-from src.optimize import config_name
-from src.pipeline import run_walk_forward
+from src.optimize import EXPERIMENTS, config_name
+from src.pipeline import full_history, run_walk_forward
 from src.plots import drawdown_chart, equity_chart, heatmap
 
 cfg = load_config()
 np.random.seed(cfg["seed"])
-OUT = ROOT / cfg["data"]["results_dir"] / "02_development"
+ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+ap.add_argument("--experiments", nargs="+", choices=list(EXPERIMENTS), default=[])
+EXP = ap.parse_args().experiments
+OUT = ROOT / cfg["data"]["results_dir"] / ("02_development_experiments" if EXP else "02_development")
 OUT.mkdir(parents=True, exist_ok=True)
 per, wf, bs = cfg["periods"], cfg["walk_forward"], cfg["bootstrap"]
 TR, VA = [str(x) for x in per["train"]], [str(x) for x in per["validation"]]
@@ -40,7 +50,7 @@ md = load_market_data(cfg, end=per["development_end"])
 assert md.dates[-1] <= pd.Timestamp(per["development_end"])
 
 print("backtesting the grid and running the walk-forward ...")
-w = run_walk_forward(md, cfg)
+w = run_walk_forward(md, cfg, experiments=EXP)
 rf = w.rf
 
 # ------------------------------------------------------------------ static analysis
@@ -55,24 +65,30 @@ for c in w.configs:
                  "valid_max_dd": max_drawdown(r.loc[VA[0]:VA[1]])})
 static = pd.DataFrame(rows)
 static.to_csv(OUT / "static_configs.csv", index=False)
+# stability and the effects of n, lookback and stop are measured on the original grid only;
+# the filter effect also shows the extra Beige Book values when those experiments are on
+grid0 = static[static.market_filter.isin(wf["grid"]["market_filter"])]
 stability = {
-    "pearson_train_vs_valid_sharpe": float(static.train_sharpe.corr(static.valid_sharpe)),
-    "spearman_train_vs_valid_sharpe": float(static.train_sharpe.corr(static.valid_sharpe, method="spearman")),
+    "pearson_train_vs_valid_sharpe": float(grid0.train_sharpe.corr(grid0.valid_sharpe)),
+    "spearman_train_vs_valid_sharpe": float(grid0.train_sharpe.corr(grid0.valid_sharpe, method="spearman")),
 }
-effects = pd.concat({d: static.groupby(d)[["train_sharpe", "valid_sharpe", "valid_max_dd"]].mean()
-                     for d in ["n_holdings", "lookback_months", "stop", "market_filter"]})
+eff_cols = ["train_sharpe", "valid_sharpe", "valid_max_dd"]
+effects = pd.concat({**{d: grid0.groupby(d)[eff_cols].mean() for d in ["n_holdings", "lookback_months", "stop"]},
+                     "market_filter": static.groupby("market_filter", sort=False)[eff_cols].mean()})
 effects.to_csv(OUT / "dimension_effects.csv")
 
 stop_order = ["none"] + [f"{int(s * 100)}%" for s in wf["grid"]["stop"] if s is not None]
+filter_label = {False: "off", True: "on", "beige": "Beige Book", "beige_change": "Beige Book change"}
 for col, lab, filt in [("train_sharpe", "train", False), ("valid_sharpe", "validation", False),
-                       ("valid_sharpe", "validation", True)]:
+                       ("valid_sharpe", "validation", True),
+                       *[("valid_sharpe", "validation", e) for e in EXP if e != "vol_target"]]:
     h = static[(static.lookback_months == 12) & (static.market_filter == filt)] \
         .pivot(index="n_holdings", columns="stop", values=col)[stop_order]
-    name = f"heatmap_{lab}_N_x_stop_L12_filter{int(filt)}"
+    name = f"heatmap_{lab}_N_x_stop_L12_filter{filt if isinstance(filt, str) else int(filt)}"
     h.to_csv(OUT / f"{name}.csv")
     span = TR if lab == "train" else VA
     heatmap(h, OUT / f"{name}.png",
-            f"Sharpe {span[0]}-{span[1]}, 12-month lookback, market filter {'on' if filt else 'off'}",
+            f"Sharpe {span[0]}-{span[1]}, 12-month lookback, market filter {filter_label[filt]}",
             "portfolio stop")
 
 # ------------------------------------------------------------------ walk-forward results
@@ -93,7 +109,7 @@ n_days = len(w.series[final].loc[J[0]:J[1]])
     "rule": f"highest Sharpe over {J[0]}-{J[1]} among the candidate methods",
     "candidate_sharpe": candidates,
     "judge_days": n_days,
-    "grid_size": len(w.configs),
+    "grid_size": len(grid0),
     "train_valid_stability": stability,
 }, indent=2))
 
@@ -108,9 +124,11 @@ pd.DataFrame(tests).to_csv(OUT / "sharpe_tests.csv", index=False)
 # in-sample and validation performance of the final method against the benchmark.
 # The full-grid ensemble does not use past scores, so it can be computed from the first year.
 cost = cfg["execution"]["cost_bp_per_trade"] / 1e4
-if final == "Full-grid ensemble":
-    final_full = stitch(md, w.sched, {y: [w.results["paths"][y][c] for c in w.configs] for y in w.sched.years},
-                        cost, w.sched.years[0], w.sched.years[-1])
+if final == EXPERIMENTS["vol_target"]:
+    final_full = w.vol_target["return"]
+elif final.startswith("Full"):      # the same configurations every year, kept in grid order
+    held = set(w.chosen[final][int(J[0])])
+    final_full = full_history(md, w.sched, w.results, [c for c in w.configs if c in held], cost)
 else:
     final_full = w.series[final]
 is_periods = {f"Train {TR[0]}-{TR[1]} (benchmark: EW S&P 500 members to {int(SPY0) - 1}, SPY after)": (TR[0], TR[1]),
@@ -135,12 +153,18 @@ pd.DataFrame({final: yr_f, "Benchmark": yr_b, "difference": yr_f - yr_b}).rename
 # choices of the walk-forward per year (Best-1 and the share of filtered configs in the top 10)
 ch = pd.DataFrame({
     "best_1": {y: config_name(cs[0]) for y, cs in w.chosen["Best-1"].items()},
-    "top10_share_filter_on": {y: np.mean([c[3] for c in cs]) for y, cs in w.chosen["Ensemble top-10"].items()},
+    "top10_share_filter_on": {y: np.mean([c[3] is True for c in cs]) for y, cs in w.chosen["Ensemble top-10"].items()},
     "top10_median_N": {y: np.median([c[0] for c in cs]) for y, cs in w.chosen["Ensemble top-10"].items()},
 })
 ch.index.name = "year"
 ch.to_csv(OUT / "walk_forward_choices.csv")
 pd.DataFrame(w.series).to_parquet(OUT / "walk_forward_returns.parquet")
+if w.vol_target is not None:
+    w.vol_target["exposure"].rename_axis("date").to_csv(OUT / "vol_target_exposure.csv")
+if "beige" in EXP:
+    # leak-free check of the labels: Jev against counts of expansion / contraction words, on the
+    # editions up to the development cutoff
+    label_agreement(cfg, md.dates[-1]).to_csv(OUT / "beige_labels_vs_keywords.csv")
 
 # ------------------------------------------------------------------ charts
 show = list(dict.fromkeys([final, "Best-1", "Reference Top3/12m/35%", "Benchmark"]))

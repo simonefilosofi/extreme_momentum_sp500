@@ -1,12 +1,12 @@
 {
   "sharpe_diff_vs_spy": 0.058880014465058306,
   "p_value_one_sided": 0.3936,
-  "deflated_sharpe": {
-    "sharpe_annual": 0.8418775198018138,
-    "sr0_annual": 0.13110013832093198,
-    "dsr": 0.9768670078874253,
-    "n_trials": 6,
-    "days": 1968
+  "deflated_sharpe_development": {
+    "sharpe_annual": 0.652209622411192,
+    "sr0_annual": 0.14504672300961544,
+    "dsr": 0.9982275922677535,
+    "n_trials": 9,
+    "days": 8569
   },
   "probabilistic_sharpe_vs_zero": 0.9908761216774705,
   "higher_sharpe_than_spy": true,
