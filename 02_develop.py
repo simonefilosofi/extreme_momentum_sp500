@@ -77,18 +77,19 @@ effects = pd.concat({**{d: grid0.groupby(d)[eff_cols].mean() for d in ["n_holdin
                      "market_filter": static.groupby("market_filter", sort=False)[eff_cols].mean()})
 effects.to_csv(OUT / "dimension_effects.csv")
 
+HL = wf["heatmap_lookback_months"]
 stop_order = ["none"] + [f"{int(s * 100)}%" for s in wf["grid"]["stop"] if s is not None]
 filter_label = {False: "off", True: "on", "beige": "Beige Book", "beige_change": "Beige Book change"}
 for col, lab, filt in [("train_sharpe", "train", False), ("valid_sharpe", "validation", False),
                        ("valid_sharpe", "validation", True),
                        *[("valid_sharpe", "validation", e) for e in EXP if e != "vol_target"]]:
-    h = static[(static.lookback_months == 12) & (static.market_filter == filt)] \
+    h = static[(static.lookback_months == HL) & (static.market_filter == filt)] \
         .pivot(index="n_holdings", columns="stop", values=col)[stop_order]
-    name = f"heatmap_{lab}_N_x_stop_L12_filter{filt if isinstance(filt, str) else int(filt)}"
+    name = f"heatmap_{lab}_N_x_stop_L{HL}_filter{filt if isinstance(filt, str) else int(filt)}"
     h.to_csv(OUT / f"{name}.csv")
     span = TR if lab == "train" else VA
     heatmap(h, OUT / f"{name}.png",
-            f"Sharpe {span[0]}-{span[1]}, 12-month lookback, market filter {filter_label[filt]}",
+            f"Sharpe {span[0]}-{span[1]}, {HL}-month lookback, market filter {filter_label[filt]}",
             "portfolio stop")
 
 # ------------------------------------------------------------------ walk-forward results

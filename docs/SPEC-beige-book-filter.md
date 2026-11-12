@@ -125,7 +125,7 @@ from the standard library, Parquet uses the installed `pyarrow`.
 python3.13 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
 # One-off, needs network and TYPESAFE_API_KEY; not part of the reproducible run
-python 00_build_beige_book.py
+python experiment_build_beige_book.py
 
 # Reproducible run, in order, no network
 python 01_validate_data.py
@@ -139,7 +139,7 @@ python -m src.beige
 ## Project Structure
 
 ```
-00_build_beige_book.py        new: fetch summaries, label with Jev, write data/beige_book/
+experiment_build_beige_book.py        new: fetch summaries, label with Jev, write data/beige_book/
 src/beige.py                  new: load labels, build risk_on_beige, keyword baseline, self-check
 src/optimize.py               changed: third filter value; methods restricted to the original grid
 src/pipeline.py               changed: pass the Beige regime to build_grid

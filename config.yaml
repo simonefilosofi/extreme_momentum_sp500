@@ -10,6 +10,13 @@ data:
                                  # (used by the market filter and labelled as such, never reported as "SPY")
   results_dir: data/results
 
+validation:                      # thresholds of the data checks in 01_validate_data.py
+  split_raw_move: 0.40           # a raw daily move above this ...
+  split_adj_move: 0.10           # ... with an adjusted move below this is a split removed by the adjustment
+  large_adj_move: 0.50           # adjusted daily moves above this are listed for inspection
+  long_history_days: 2520        # histories longer than this (about 10 years) enter the dividend check
+  dividend_tolerance: 0.999      # adjusted total return >= price return x this
+
 universe:
   min_valid_returns: 200         # in the last 252 trading days before the decision
   window_days: 252
@@ -53,13 +60,14 @@ walk_forward:
   # plus "Neighbourhood best". The final method is the one with the highest Sharpe over
   # judge_on, chosen automatically by 02_develop.py.
   candidate_k: [1, 5, 10, 20, all]
+  heatmap_lookback_months: 12    # lookback shown in the N x stop heatmaps of 02_develop.py
   judge_on: [1985, 2018]
 
 # ---------------------------------------------------------------------------------------------
 # Optional experiments, tested in development and not selected. They are off by default and
 # run only with: python 02_develop.py --experiments beige beige_change vol_target
 # ---------------------------------------------------------------------------------------------
-# Fed Beige Book national summaries, read once by a decision model (00_build_beige_book.py).
+# Fed Beige Book national summaries, read once by a decision model (experiment_build_beige_book.py).
 # The question, the criteria and the risk-off rule were fixed before any label was generated.
 # The resulting regime is a third market-filter value ("beige"), traded only by the candidate
 # "Full grid + Beige Book" (equal capital in the grid above plus its 196 Beige configurations).

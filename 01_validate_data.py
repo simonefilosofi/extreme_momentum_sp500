@@ -14,7 +14,7 @@ import pandas as pd
 from src.data import ROOT, load_config, load_market_data
 
 cfg = load_config()
-d = cfg["data"]
+d, v = cfg["data"], cfg["validation"]
 OUT = ROOT / d["results_dir"] / "01_data_validation"
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -27,12 +27,13 @@ r_raw = g["close"].pct_change()
 
 # split check: a large move in the raw close that disappears in the adjusted close is a
 # split (or similar) correctly removed by the adjustment
-split_like = (r_raw.abs() > 0.4) & (r_adj.abs() < 0.1)
-big_adj = r_adj.abs() > 0.5
+split_like = (r_raw.abs() > v["split_raw_move"]) & (r_adj.abs() < v["split_adj_move"])
+big_adj = r_adj.abs() > v["large_adj_move"]
+big_name = f"above_{v['large_adj_move']:.0%}".replace("%", "pct")
 # dividends: adjusted total return should exceed the price return over long horizons
 tr = g["adj_close"].last() / g["adj_close"].first()
 pr = g["close"].last() / g["close"].first()
-long_hist = g.size() > 2520
+long_hist = g.size() > v["long_history_days"]
 
 mem = pd.read_parquet(ROOT / d["membership"])
 tickers = set(p["ticker"].unique())
@@ -47,10 +48,11 @@ summary = {
     "duplicate_date_ticker": int(p.duplicated(["date", "ticker"]).sum()),
     "missing_adj_close": int(p["adj_close"].isna().sum()),
     "non_positive_adj_close": int((p["adj_close"] <= 0).sum()),
-    "raw_moves_removed_by_adjustment (|raw|>40%, |adj|<10%)": int(split_like.sum()),
-    "adjusted_daily_moves_above_50pct": int(big_adj.sum()),
+    f"raw_moves_removed_by_adjustment (|raw|>{v['split_raw_move']:.0%}, |adj|<{v['split_adj_move']:.0%})":
+        int(split_like.sum()),
+    f"adjusted_daily_moves_{big_name}": int(big_adj.sum()),
     "share_of_long_histories_where_total_return_exceeds_price_return":
-        float((tr[long_hist] >= pr[long_hist] * 0.999).mean()),
+        float((tr[long_hist] >= pr[long_hist] * v["dividend_tolerance"]).mean()),
     "membership_intervals": int(len(mem)),
     "members_without_prices": int(len(set(mem["ticker"]) - tickers)),
     "risk_free_first_month": str(tb["observation_date"].min().date()),
@@ -61,7 +63,7 @@ summary = {
 (OUT / "summary.json").write_text(json.dumps(summary, indent=2))
 
 moves = p.loc[big_adj, ["date", "ticker", "adj_close", "source"]].assign(adj_return=r_adj[big_adj])
-moves.sort_values("adj_return").to_csv(OUT / "adjusted_moves_above_50pct.csv", index=False)
+moves.sort_values("adj_return").to_csv(OUT / f"adjusted_moves_{big_name}.csv", index=False)
 p.loc[split_like, ["date", "ticker", "close", "adj_close", "stock_splits"]].assign(
     raw_return=r_raw[split_like], adj_return=r_adj[split_like]).to_csv(OUT / "splits_removed_by_adjustment.csv",
                                                                        index=False)

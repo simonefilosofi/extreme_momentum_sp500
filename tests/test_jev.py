@@ -64,7 +64,7 @@ class JevTests(unittest.TestCase):
                 self.call("text")
 
     def test_complete_beige_files_make_no_api_call(self):
-        spec = importlib.util.spec_from_file_location("build_beige", ROOT / "00_build_beige_book.py")
+        spec = importlib.util.spec_from_file_location("build_beige", ROOT / "experiment_build_beige_book.py")
         beige = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(beige)
         config = {**self.config, "api_key_env": "JEV_TEST_DUMMY_KEY"}
