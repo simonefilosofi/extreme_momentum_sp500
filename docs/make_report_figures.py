@@ -90,8 +90,9 @@ def stability():
     x = np.array([s.train_sharpe.min(), s.train_sharpe.max()])
     ax.plot(x, intercept + slope * x, color=INK, lw=1.2, ls="--", label=f"trend (correlation {corr:.2f})")
     ax.set(xlabel="Sharpe in train, 1972-2000", ylabel="Sharpe in validation, 2001-2018",
-           title="One dot per configuration (392)")
-    ax.legend(fontsize=8.5, loc="lower left")
+           title="One dot per version of the rule (392)")
+    fig.legend(*ax.get_legend_handles_labels(), fontsize=8.5, loc="outside lower center", ncols=3,
+               handletextpad=0.3, columnspacing=1.0)
     save(fig, "stability.png")
 
 
