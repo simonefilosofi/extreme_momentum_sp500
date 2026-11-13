@@ -53,6 +53,48 @@ def main():
     ax.set_axisbelow(True)
     fig.savefig(FIGURES / "vol_target_exposure.png", dpi=240)
     plt.close(fig)
+    timeline()
+    rank_weights()
+
+
+def timeline():
+    """Yearly decision and execution timeline (docs/report.tex)."""
+    fig, ax = plt.subplots(figsize=(10, 2.6), dpi=220)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 26)
+    ax.axis("off")
+    ax.annotate("", xy=(98, 13), xytext=(2, 13), arrowprops=dict(arrowstyle="->", lw=1.5, color="#202b34"))
+    points = [(7, "Last close of Dec. (Y-1)", "DECIDE\nrank stocks,\nread market filter", "#176b85"),
+              (24, "First close of Jan. (Y)", "EXECUTE\nbuy picks,\npay 10 bp", "#176b85"),
+              (47, "Every close", "STOP CHECK\nper configuration,\nsell at next close", "#b5532a"),
+              (71, "Every month-end close", "FILTER CHECK\nfilter-on configurations,\ntrade at next close", "#6a5acd"),
+              (92, "First close of Jan. (Y+1)", "REBALANCE\ninto the\nnew picks", "#176b85")]
+    for x, top, bottom, colour in points:
+        ax.plot([x], [13], "o", ms=8, color=colour, zorder=3)
+        ax.text(x, 16.5, top, ha="center", va="bottom", fontsize=8.5, color="#202b34")
+        ax.text(x, 9.5, bottom, ha="center", va="top", fontsize=8, color=colour, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(FIGURES / "timeline.png")
+    plt.close(fig)
+
+
+def rank_weights():
+    """Entry weight a stock receives from one lookback ranking in the full-grid ensemble."""
+    ns = [2, 3, 4, 5, 7, 10, 20]
+    ranks = list(range(1, 23))
+    weight = [sum(1 / n for n in ns if n >= r) / 28 for r in ranks]
+    fig, ax = plt.subplots(figsize=(7.2, 2.4), layout="constrained")
+    ax.bar(ranks, weight, color="#176b85", width=0.75)
+    for r, v in zip(ranks, weight):
+        if r in (1, 3, 4, 5, 6, 8, 11):
+            ax.text(r, v + 0.0012, f"{v:.1%}", ha="center", fontsize=7.5)
+    ax.set_xticks(ranks)
+    ax.set(xlabel="Rank of the stock in one lookback ranking", ylabel="Entry weight", ylim=(0, 0.066))
+    ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
+    ax.grid(axis="y", color="#dce2e6", linewidth=0.6)
+    ax.set_axisbelow(True)
+    fig.savefig(FIGURES / "rank_weights.png", dpi=240)
+    plt.close(fig)
 
 
 if __name__ == "__main__":
