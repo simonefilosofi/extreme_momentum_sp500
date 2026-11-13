@@ -79,20 +79,21 @@ def rank_weights():
 
 
 def stability():
-    """Sharpe of each configuration in train against validation: past winners do not repeat."""
+    """The 392 configurations in five groups by train Sharpe: the best group before is the worst after."""
     s = pd.read_csv(RES / "02_development" / "static_configs.csv")
-    corr = s.train_sharpe.corr(s.valid_sharpe)
+    group = pd.qcut(s.train_sharpe.rank(method="first"), 5, labels=False)
+    m = s.groupby(group)[["train_sharpe", "valid_sharpe"]].mean()
+    x = np.arange(5)
     fig, ax = plt.subplots(figsize=(5.2, 4.0), layout="constrained")
-    for flag, colour, label in [(False, SPY, "market filter off"), (True, STRAT, "market filter on")]:
-        d = s[s.market_filter == flag]
-        ax.scatter(d.train_sharpe, d.valid_sharpe, s=14, color=colour, alpha=0.65, linewidths=0, label=label)
-    slope, intercept = np.polyfit(s.train_sharpe, s.valid_sharpe, 1)
-    x = np.array([s.train_sharpe.min(), s.train_sharpe.max()])
-    ax.plot(x, intercept + slope * x, color=INK, lw=1.2, ls="--", label=f"trend (correlation {corr:.2f})")
-    ax.set(xlabel="Sharpe in train, 1972-2000", ylabel="Sharpe in validation, 2001-2018",
-           title="One dot per version of the rule (392)")
-    fig.legend(*ax.get_legend_handles_labels(), fontsize=8.5, loc="outside lower center", ncols=3,
-               handletextpad=0.3, columnspacing=1.0)
+    for k, (col, colour, label) in enumerate([("train_sharpe", "#9fb4bd", "Sharpe in train, 1972-2000"),
+                                              ("valid_sharpe", STRAT, "same versions in validation, 2001-2018")]):
+        bars = ax.bar(x + (k - 0.5) * 0.38, m[col], width=0.38, color=colour, label=label)
+        for b, v in zip(bars, m[col]):
+            ax.text(b.get_x() + b.get_width() / 2, v + 0.012, f"{v:.2f}", ha="center", fontsize=8.5)
+    ax.set_xticks(x, ["Worst\nfifth", "2nd", "3rd", "4th", "Best\nfifth"])
+    ax.set(xlabel="The 392 versions, grouped by their Sharpe in train", ylabel="Average Sharpe", ylim=(0, 0.76))
+    ax.grid(axis="x", visible=False)
+    fig.legend(*ax.get_legend_handles_labels(), fontsize=8.5, loc="outside lower center", ncols=1)
     save(fig, "stability.png")
 
 

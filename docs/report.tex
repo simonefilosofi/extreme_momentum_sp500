@@ -243,9 +243,10 @@ No leverage. Cash earns 0\%.
 
 \subsection{Choosing the system (data up to 2018)}\label{sec:choice}
 
-The first finding decides everything else. Figure~\ref{fig:stab} compares how each version did in
-train and in validation. If good versions stayed good, the dots would rise from left to right. They
-fall: the correlation is $-0.23$. The market filter is the clearest example. It cost return before
+The first finding decides everything else. Figure~\ref{fig:stab} sorts the 392 versions into
+five groups by their Sharpe in train and shows how the same groups did in validation. If good
+versions stayed good, the dark bars would rise like the light ones. They do not: the best fifth in
+train (0.64) is the worst in validation (0.28), and across all versions the correlation is $-0.23$. The market filter is the clearest example. It cost return before
 2001, when market falls were short, and it halved the losses of 2001--02 and 2008. A choice based
 on the past would have left it out exactly when it mattered.
 
@@ -257,8 +258,8 @@ selected it. Its advantage over the single best version is statistically signifi
 \begin{figure}[H]\centering
 \begin{minipage}[t]{0.47\linewidth}\centering
 \includegraphics[width=\linewidth]{stability.png}
-\caption{Sharpe of each version in train against validation. The best versions before 2001
-did slightly worse than average afterwards.}\label{fig:stab}
+\caption{Average Sharpe of the 392 versions, grouped by their Sharpe in train. The best versions
+before 2001 did worst afterwards.}\label{fig:stab}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.5\linewidth}\centering
 \includegraphics[width=\linewidth]{methods.png}
