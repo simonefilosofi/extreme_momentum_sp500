@@ -1,0 +1,114 @@
+# Single configuration file for the project. Every script reads its settings from here.
+seed: 42
+
+data:
+  prices: data/prices
+  membership: data/membership_intervals.parquet
+  no_trade_days: data/no_trade_days.csv
+  risk_free: data/TB3MS.csv
+  benchmark_ticker: SPY          # total return (adjusted close) from 1995; equal-weight S&P 500 members before
+                                 # (used by the market filter and labelled as such, never reported as "SPY")
+  results_dir: data/results
+
+validation:                      # thresholds of the data checks in 01_validate_data.py
+  split_raw_move: 0.40           # a raw daily move above this ...
+  split_adj_move: 0.10           # ... with an adjusted move below this is a split removed by the adjustment
+  large_adj_move: 0.50           # adjusted daily moves above this are listed for inspection
+  long_history_days: 2520        # histories longer than this (about 10 years) enter the dividend check
+  dividend_tolerance: 0.999      # adjusted total return >= price return x this
+
+universe:
+  min_valid_returns: 200         # in the last 252 trading days before the decision
+  window_days: 252
+
+execution:
+  cost_bp_per_trade: 10          # applied to traded notional
+  cash_return: 0.0               # stated assumption only: cash earns 0% in the backtest; not read by the code
+
+market_filter:
+  sma_days: 200                  # benchmark total-return index vs its 200-day SMA, read at month-end closes
+
+# Sample split. The development scripts load data only up to development_end, so the test
+# period cannot influence any choice.
+periods:
+  development_end: "2018-12-31"
+  spy_from: 1995                 # SPY returns exist from 1995: every comparison "vs SPY" starts here
+  train: [1972, 2000]            # in-sample
+  validation: [2001, 2018]       # used to compare selection methods (together with the walk-forward years)
+  test: [2019, 2026]             # out-of-sample, run once by 03_final_test.py (2026 up to the last date)
+
+# Reference rule from the initial idea (not optimised): Top 3, 12-month momentum, 35% stop, no filter
+reference_rule:
+  n_holdings: 3
+  lookback_months: 12
+  stop: 0.35
+  market_filter: false
+
+# Walk-forward optimisation
+walk_forward:
+  first_oos_year: 1985           # each year Y uses only returns up to the decision close of Y-1
+  min_train_start: 1972
+  window: expanding              # expanding | rolling
+  rolling_years: 15
+  objective: sharpe              # score of a configuration on its past returns: sharpe | cagr | calmar
+  grid:
+    n_holdings: [2, 3, 4, 5, 7, 10, 20]   # >= 2: the brief requires at least 2 assets
+    lookback_months: [3, 6, 9, 12]
+    stop: [null, 0.10, 0.15, 0.20, 0.25, 0.35, 0.50]
+    market_filter: [false, true]
+  # Candidate selection methods (top-k by past score, equal capital; "all" = no optimisation)
+  # plus "Neighbourhood best". The final method is the one with the highest Sharpe over
+  # judge_on, chosen automatically by 02_develop.py.
+  candidate_k: [1, 5, 10, 20, all]
+  heatmap_lookback_months: 12    # lookback shown in the N x stop heatmaps of 02_develop.py
+  judge_on: [1985, 2018]
+
+# ---------------------------------------------------------------------------------------------
+# Optional experiments, tested in development and not selected. They are off by default and
+# run only with: python 02_develop.py --experiments beige beige_change vol_target
+# ---------------------------------------------------------------------------------------------
+# Fed Beige Book national summaries, read once by a decision model (experiment_build_beige_book.py).
+# The question, the criteria and the risk-off rule were fixed before any label was generated.
+# The resulting regime is a third market-filter value ("beige"), traded only by the candidate
+# "Full grid + Beige Book" (equal capital in the grid above plus its 196 Beige configurations).
+beige_book:
+  summaries: data/beige_book/summaries.parquet
+  labels: data/beige_book/labels_jev.csv
+  hf_dataset: incrediblecrab/us-federal-reserve-beige-book
+  hf_revision: 72d93e5da0f06c87e8a1f2189ebb5228b2ce64e1
+  first_edition: "1983-07-01"    # first public Beige Book; earlier Red Books were confidential
+  model: jev-1.14.0              # pinned; the version returned is saved with every label
+  api_url: https://api.typesafe.ai/v1/systemone
+  api_key_env: TYPESAFE_API_KEY  # read from the environment, never stored in the repository
+  question: "According to this report, is overall economic activity expanding, flat, or contracting?"
+  criteria:
+    expanding: "Overall economic activity is expanding."
+    flat: "Overall economic activity is flat."
+    contracting: "Overall economic activity is contracting."
+  risk_off_label: contracting    # any other label, or no usable report yet, is risk-on
+  publication_lag_days: 7        # a report is usable from report_date + lag (calendar days)
+  # Second question, fixed on 2026-11-11 after the first one lost the contest: the change in
+  # tone against the previous report instead of the level. Jev receives the two summaries as
+  # {"previous_report": ..., "current_report": ...}. Filter value "beige_change", traded only by
+  # the candidate "Full grid + Beige Book change" (the grid plus its 196 configurations).
+  change:
+    labels: data/beige_book/labels_jev_change.csv
+    question: "Compared with the previous report, does the current report describe overall economic activity as stronger, about the same, or weaker?"
+    criteria:
+      stronger: "The current report describes overall economic activity as stronger than the previous report does."
+      unchanged: "The current report describes overall economic activity as about the same as the previous report does."
+      weaker: "The current report describes overall economic activity as weaker than the previous report does."
+    risk_off_label: weaker
+
+# Volatility targeting of the full-grid ensemble. Fixed on 2026-11-11 before any backtest of it.
+# At each month-end close m: realised = annualised standard deviation of the ensemble's last
+# window_days daily returns; target = mean of realised over all month-ends up to m;
+# exposure = min(1, target / realised), traded at the next close, the rest in cash. No leverage.
+# Each change of exposure pays cost_bp_per_trade on |change|. Exposure is 1 until window_days
+# returns exist. Candidate "Full-grid ensemble, vol-targeted", judged like the others.
+vol_target:
+  window_days: 126               # six months, as in Barroso and Santa-Clara (2015)
+
+bootstrap:                       # paired circular block bootstrap of the Sharpe difference
+  n_boot: 5000
+  block_days: 63

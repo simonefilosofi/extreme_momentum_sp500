@@ -1,0 +1,14 @@
+{
+  "sharpe_diff_vs_spy": 0.058880014465058306,
+  "p_value_one_sided": 0.3936,
+  "deflated_sharpe_development": {
+    "sharpe_annual": 0.6522096224111921,
+    "sr0_annual": 0.14504672300961544,
+    "dsr": 0.9982275922677535,
+    "n_trials": 9,
+    "days": 8569
+  },
+  "probabilistic_sharpe_vs_zero": 0.9908761216774705,
+  "higher_sharpe_than_spy": true,
+  "lower_max_dd_than_spy": false
+}

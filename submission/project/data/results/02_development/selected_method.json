@@ -1,0 +1,18 @@
+{
+  "selected_method": "Full-grid ensemble",
+  "rule": "highest Sharpe over 1985-2018 among the candidate methods",
+  "candidate_sharpe": {
+    "Best-1": 0.4622367800200828,
+    "Ensemble top-5": 0.5499740231953062,
+    "Ensemble top-10": 0.5369638271100747,
+    "Ensemble top-20": 0.5646199835666115,
+    "Full-grid ensemble": 0.6522096224111921,
+    "Neighbourhood best": 0.35615106694852605
+  },
+  "judge_days": 8569,
+  "grid_size": 392,
+  "train_valid_stability": {
+    "pearson_train_vs_valid_sharpe": -0.2269819942944814,
+    "spearman_train_vs_valid_sharpe": -0.23929995091420422
+  }
+}

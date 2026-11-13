@@ -4,7 +4,8 @@ Mid-term project for Data-Driven Models for Investment, by Edoardo Cocciò, Matt
 Simone Filosofi and Matteo Perrucci. Each January the system buys the
 S&P 500 stocks with the most extreme past returns. The holdings come from an ensemble of 392
 momentum rules with portfolio stops and a market-trend filter, chosen by walk-forward
-validation. Methodology and results are in [STRATEGY_REPORT.md](STRATEGY_REPORT.md).
+validation. The report is [docs/report.pdf](docs/report.pdf). Longer methodology notes are in
+[STRATEGY_REPORT.md](STRATEGY_REPORT.md).
 
 ## Setup
 
@@ -108,8 +109,8 @@ data/no_trade_days.csv      days on which a stock could not be traded
 data/TB3MS.csv              3-month T-bill (FRED), risk-free rate
 data/beige_book/            Beige Book national summaries and their Jev labels
 data/results/               outputs of every step
-docs/                       project instructions, short technical report (tech_report.typ/.pdf; figures by
-                            make_report_figures.py), specification of the Beige Book experiment
+docs/                       final report (report.pdf, source report.tex) and its figures, rebuilt from the
+                            saved results by: python docs/make_report_figures.py
 ```
 
 ## Data sources

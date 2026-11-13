@@ -1,18 +1,17 @@
-% Final report. Build from docs/:  pdflatex report.tex  (twice, for references)
-% Figures: docs/figures/ (python docs/make_report_figures.py) and data/results/ (scripts 01-03).
+% Final report. Build from docs/:  pdflatex report.tex  (twice)
+% Figures: python docs/make_report_figures.py (from the repository root).
 \documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
 \usepackage{microtype}
-\usepackage[margin=2.3cm]{geometry}
+\usepackage[margin=2.4cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{caption}
-\usepackage{subcaption}
 \usepackage{enumitem}
 \usepackage{float}
 \usepackage{fancyhdr}
@@ -24,12 +23,14 @@
 \newcommand{\todo}[1]{\textcolor{todo}{\textbf{[#1]}}}
 \newcommand{\m}{\ensuremath{-}}
 \newcommand{\code}[1]{\texttt{#1}}
-\newcommand{\hl}{}
 
 \setlength{\emergencystretch}{3em}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
 \captionsetup{font=small,labelfont={bf,color=accent}}
-\setlist{itemsep=2pt,topsep=3pt}
-\renewcommand{\arraystretch}{1.12}
+\setlist{itemsep=2pt,topsep=3pt,leftmargin=*}
+\renewcommand{\arraystretch}{1.15}
+\graphicspath{{figures/}}
 
 \pagestyle{fancy}
 \fancyhf{}
@@ -40,628 +41,397 @@
 
 \begin{document}
 
-% ------------------------------------------------------------------ title
 \begin{center}
-{\LARGE\bfseries Data-Driven Models for Investment Report:\\[3pt] Extreme Momentum in the S\&P 500}\\[4pt]
-{\large A walk-forward ensemble of 392 momentum rules}\\[10pt]
+{\LARGE\bfseries Data-Driven Models for Investment Report:\\[3pt] Extreme Momentum in the S\&P 500}\\[12pt]
 \textbf{Team members:}\\
 Edoardo Cocciò, Mattia Sebastiani, Simone Filosofi, Matteo Perrucci\\[6pt]
-\textbf{Group:} \todo{group number} \quad \textbf{Asset class:} US equities (S\&P 500 constituents)\\[6pt]
+\textbf{Group:} \todo{group number} \qquad \textbf{Asset class:} US equities (S\&P 500 stocks)\\[6pt]
 November 2026
 \end{center}
-\vspace{2pt}\hrule\vspace{8pt}
+\vspace{2pt}\hrule\vspace{10pt}
 
 \noindent\colorbox{tint}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small
-\textbf{Summary.} Each January the system buys the S\&P 500 stocks with the most extreme past
-returns. Instead of choosing one version of this rule, it trades all 392 combinations of four
-settings (number of stocks, lookback, portfolio stop, market-trend filter) with equal capital.
-This full-grid ensemble was selected by a walk-forward contest over 1985--2018 under a rule fixed in advance.
-It was chosen because the best configurations did not stay the best (correlation of Sharpe ratios between
-1972--2000 and 2001--2018: $-0.23$). In the out-of-sample test (2019 to 2026-10-29, run once), \$100 grew to \$636
-against \$345 for SPY (CAGR 26.7\% vs 17.2\%, Sharpe 0.84 vs 0.78, maximum drawdown $-40.8\%$ vs $-33.7\%$).
-The Sharpe advantage is not statistically significant ($p = 0.39$), and most of the excess return comes from 2026.
-We report the result as it came out.}}
-
-\vspace{4pt}
+\textbf{In short.} Once a year we buy the S\&P 500 stocks with the largest past returns, with rules that
+cut the risk when the portfolio or the market falls. We tested 392 versions of this rule on data up to 2018
+and found that the best version of the past is not the best of the future. The final system therefore
+holds all 392 versions at once. In the out-of-sample test (2019 to October 2026, run once) \$100 became
+\$636 against \$345 for SPY, but per unit of risk the advantage is small and not statistically
+significant.}}
 
 % ================================================================== 1
 \section{Introduction: strategy hypothesis}
 
-\emph{Momentum} is the tendency of stocks with high past returns to keep outperforming over the next
-months \cite{jt93}. It is one of the most robust anomalies in the cross-section of returns, but it
-has two well-known problems. It is volatile, and it occasionally \emph{crashes} after market
-rebounds \cite{dm16}.
+\emph{Momentum} is the tendency of stocks that rose a lot to keep rising for some months. Our
+hypothesis is that, inside the S\&P 500, this effect is strongest for the few stocks with the most
+\emph{extreme} past returns. A portfolio of a handful of top-ranked stocks, renewed every January,
+should beat the index over the following year.
 
-Our strategy rests on two hypotheses:
-
-\begin{enumerate}[label=\textbf{H\arabic*.}]
-\item \textbf{Economic hypothesis.} Inside the S\&P 500, the momentum effect is strongest at the
-extreme top of the ranking. A portfolio of a handful of top-ranked stocks, renewed once a year,
-should outperform the index over the following year. Its risk should be controlled with a
-portfolio stop and a market-trend filter, since momentum losses cluster in falling markets
-\cite{dm16, faber07}.
-\item \textbf{Methodological hypothesis.} The rule has several free settings. Before trading it, we
-must test whether past data can pick the right settings, or whether choosing them only fits noise.
-\end{enumerate}
-
-We answer H2 with a walk-forward contest between selection methods, fixed in advance. Its answer then
-determines the system we trade for H1. The years from 2019 are kept aside and evaluated once.
+Such a portfolio is risky, so it needs rules that cut losses. This leaves several choices open: how
+many stocks to buy, how far back to measure returns, when to stop out, and whether to step aside
+when the whole market is falling. The second question of the project is whether past data can make
+these choices reliably. We let the data up to 2018 answer it, and kept the years from 2019 aside
+for a single final test.
 
 % ================================================================== 2
 \section{Data and processing}
 
 \subsection{Datasets}
 
-\begin{table}[!htbp]\centering\small
-\caption{Data used. All files are in \code{data/}; no script downloads anything.}
-\begin{tabularx}{\linewidth}{@{}lX@{}}
-\toprule
-Dataset & Content and use \\
-\midrule
-Daily prices & Adjusted close of 1,895 tickers, 1968-01-02 to 2026-10-29 (12.3 million rows), from the
-\code{Johnbrick123/sp500-data} collection. Older history comes from CRSP (6.2 M rows incl.\ splices),
-recent history from Yahoo Finance (5.0 M) and Tiingo (0.8 M). Adjusted for splits and dividends. \\
-Index membership & 1,801 point-in-time membership intervals (on average 500.9 members per day),
-including companies later removed or delisted. \\
-No-trade days & Stock-days on which a ticker could not be traded. \\
-Risk-free rate & 3-month US Treasury bill, FRED series TB3MS (monthly, annualised), converted to a daily
-rate $r^f_t = (1 + \text{TB3MS}/100)^{1/252} - 1$. \\
-Benchmark & SPY total return (adjusted close) from 1995-01-03. Before 1995, an equal-weight index of the
-point-in-time members, used \emph{only} as a market-trend signal and labelled as such. \\
-Beige Book (experiment) & National summaries of 348 Federal Reserve Beige Books (1983--2026), from a pinned
-Hugging Face dataset revision, labelled by a pretrained decision model (Section~\ref{sec:exp}). \\
-\bottomrule
-\end{tabularx}
-\end{table}
+All data are stored in the repository; no script downloads anything.
+
+\begin{itemize}
+\item \textbf{Prices.} Daily adjusted closing prices of 1,895 tickers from January 1968 to 29 October
+2026 (12.3 million rows). ``Adjusted'' means corrected for stock splits and including dividends.
+\item \textbf{Index membership.} The list of S\&P 500 members on every day (about 500 per day),
+including companies that later failed or left the index.
+\item \textbf{Risk-free rate.} The 3-month US Treasury bill rate (FRED series TB3MS), used in every
+Sharpe ratio.
+\item \textbf{Benchmark.} SPY, the ETF that tracks the S\&P 500, with dividends reinvested. It is the
+natural benchmark: the strategy picks its stocks from the same index, and SPY is what an investor
+would hold instead. SPY starts in 1995, so every comparison with it starts in 1995. Before 1995 we
+use the average return of all index members, only as a signal of the market trend.
+\end{itemize}
 
 \subsection{Data validation}
 
-Using unadjusted prices would turn every split into a crash and invalidate the backtest.
-\code{01\_validate\_data.py} therefore checks the prices before anything else runs:
+Unadjusted prices would turn every stock split into a fake crash. The first script,
+\code{01\_validate\_data.py}, checks the prices before anything else runs.
 
-\begin{table}[!htbp]\centering\small
-\caption{Data checks (\code{data/results/01\_data\_validation/summary.json}).}
-\begin{tabularx}{\linewidth}{@{}Xl@{}}
+\begin{table}[H]\centering\small
+\caption{Data checks.}
+\begin{tabularx}{0.92\linewidth}{@{}Xr@{}}
 \toprule
 Check & Result \\
 \midrule
-Duplicate (date, ticker) rows; missing or non-positive adjusted prices & 0 / 0 / 0 \\
-Raw daily moves $>40\%$ that are $<10\%$ after adjustment (splits removed) & 1,651 \\
-Long histories ($>$10 years) whose total return exceeds the price return (dividends included) & 98.4\% \\
-Member-days with a price & 99.99\% \\
-Members without any price & 0 \\
-Adjusted daily moves $>50\%$, inspected one by one & 675, real events (e.g.\ Lehman, WorldCom, SVB) \\
+Duplicate rows, missing prices, non-positive prices & none \\
+Jumps above 40\% in raw prices that disappear after adjustment (splits corrected) & 1,651 \\
+Long histories where the adjusted return exceeds the price return (dividends included) & 98\% \\
+Days on which an index member has a price & 99.99\% \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The large adjusted moves are genuine company events, so failures stay in the data. This matters
-for survivorship bias (Section~\ref{sec:pitfalls}).
+We also inspected the 675 adjusted daily moves above 50\%. They are real events such as Lehman
+Brothers, WorldCom and Silicon Valley Bank, so company failures are in the data.
 
-\subsection{Processing}
+\subsection{Sample split}
 
-Prices are pivoted into a date $\times$ ticker matrix. Two versions are kept. The \emph{raw} matrix
-(NaN where there is no price) decides tradeability and history length. The \emph{forward-filled}
-matrix values open positions, so a delisted stock stays frozen at its last price, which is
-equivalent to cash. Membership intervals become a boolean matrix that is true on the days a stock
-was in the index. The only engineered feature is the past total return over the lookback window
-(Section~\ref{sec:method}). The development script truncates all data at 2018-12-31
-\emph{before} building any matrix, so no later observation can enter a design choice.
-
-% ================================================================== 3
-\section{Sample design and execution timing}
-
-\begin{table}[!htbp]\centering\small
-\caption{Sample split.}
-\begin{tabular}{@{}llp{8.2cm}@{}}
+\begin{table}[H]\centering\small
+\caption{How the sample is used.}
+\begin{tabular}{@{}lll@{}}
 \toprule
 Period & Years & Use \\
 \midrule
-Train (in-sample) & 1972--2000 & Study how the 392 configurations behave \\
+Train (in-sample) & 1972--2000 & Study how the 392 versions behave \\
 Validation (in-sample) & 2001--2018 & Check whether what worked in train still works \\
-Walk-forward judging & 1985--2018 & Compare the selection methods; each year uses only past data \\
-\hl \textbf{Test (out-of-sample)} & \textbf{2019--2026-10-29} & Run once by \code{03\_final\_test.py} after the system was fixed \\
+Walk-forward & 1985--2018 & Choose the final system (Section~\ref{sec:optim}) \\
+\textbf{Test (out-of-sample)} & \textbf{2019 to 29 Oct 2026} & \textbf{Run once, after the system was fixed} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Why start in 1972.} The system rebalances once a year, so the number of \emph{years}
-determines the statistical power. Starting in 1972 gives 47 yearly decisions before the test,
-against 24 from 1995. The standard error of an annual Sharpe ratio falls from about 0.20 to 0.15. The
-longer sample also adds the 1973--74 bear market, the inflation of 1979--82, the 1987 crash and
-the 1990 recession, so the choice is not shaped by two crashes only. The pre-1995 data come from CRSP,
-pass the same checks, and are used only in-sample.
+The strategy decides once a year, so what counts is the number of years. Starting in 1972 gives 47
+yearly decisions before the test, against 24 if we started with SPY in 1995, and adds the bear
+market of 1973--74, the 1987 crash and the 1990 recession. The test covers 7.8 years with very
+different markets: the 2020 crash, the 2022 bear market and the rallies of 2023--26. The development
+script cannot load any data after 2018.
 
-\paragraph{Test period.} The test has 7.8 years of daily data, almost twice the four-year
-minimum set by the project guidelines for daily data. It covers several regimes: the 2020 crash and rebound, the 2022 bear market, the
-2023--25 rally and the 2026 rally and correction.
+% ================================================================== 3
+\section{Methodology}
 
-\paragraph{Execution timing (no lookahead).} Every decision uses prices up to the close of day $t$
-and is executed at the close of the next trading day $t+1$:
+\subsection{One momentum rule}
 
-\begin{figure}[!htbp]\centering
-\includegraphics[width=\linewidth]{figures/timeline.png}
-\caption{One yearly cycle. The ranking is computed at the last December close and traded at the first
-January close; stops and the market filter follow the same $t \to t+1$ rule.}
-\end{figure}
+The building block is a simple rule with four settings, shown in Table~\ref{tab:grid}.
 
-% ================================================================== 4
-\section{Methodology}\label{sec:method}
-
-\subsection{The building block: one momentum rule}
-
-A \emph{configuration} is a simple rule with four settings $(N, L, s, f)$. Let $d_0$ be the last
-trading day of December and $e = d_0 + 1$ the entry day.
-
-\begin{enumerate}[leftmargin=*]
-\item \textbf{Universe.} Stock $i$ is eligible if, at $d_0$, it is an S\&P 500 member, it is tradeable,
-and it has at least 200 valid daily returns in the last 252 trading days.
-
-\item \textbf{Ranking.} With adjusted prices $P$ and one month counted as 21 trading days,
-\begin{equation}
-M_{i}(L) = \frac{P_{i,d_0}}{P_{i,\,d_0 - 21L}} - 1, \qquad L \in \{3, 6, 9, 12\}\ \text{months}.
-\end{equation}
-For a stock listed inside the window (e.g.\ a spin-off), the first price inside the window
-replaces $P_{i,d_0-21L}$.
-
-\item \textbf{Selection and sizing.} The top $N$ stocks by $M_i(L)$ form the set $S$ and are bought at
-the close of $e$ in equal amounts, $q_i = 1/N$ for $i \in S$. They are held without rebalancing,
-so weights drift with prices.
-
-\item \textbf{Portfolio stop $s$.} With $V_t$ the configuration's value and $V_e$ its January entry
-value, if
-\begin{equation}
-V_t \le (1 - s)\, V_e
-\end{equation}
-at a close $t$, everything is sold at $t+1$, and the capital stays in cash at 0\% until the next January.
-This is a stop against the entry value, not a trailing stop.
-
-\item \textbf{Market filter $f$ (optional).} With $B_t$ the benchmark total-return index, the market is
-\emph{risk-on} if
-\begin{equation}
-B_t \ \ge\ \frac{1}{200}\sum_{j=0}^{199} B_{t-j}.
-\end{equation}
-The filter is read at $d_0$ and at every month-end close. Risk-off while invested means sell at the next close.
-Risk-on while in cash because of the filter means buy the same picks again, in equal amounts, at
-the next close. A stopped configuration stays in cash.
+\begin{enumerate}
+\item \textbf{Rank.} At the last close of December, rank the eligible stocks by their return over the
+last $L$ months:
+\[ \text{momentum}_i = \frac{P_i(\text{today})}{P_i(L \text{ months ago})} - 1 . \]
+A stock is eligible if it is an index member that day, it is tradeable, and it has at least 200
+daily returns in the last 252 trading days.
+\item \textbf{Buy.} Buy the top $N$ stocks at the next close, the same amount of each, and hold them
+for the year without rebalancing.
+\item \textbf{Portfolio stop.} If the portfolio closes at or below $(1-s)$ times its January value,
+sell everything at the next close and stay in cash until the next January.
+\item \textbf{Market filter.} At every month-end close, compare the benchmark index with its average
+over the last 200 trading days. Below the average: sell at the next close. Back above: buy the same
+stocks again.
 \end{enumerate}
 
-\subsection{The grid}
-
-\begin{table}[!htbp]\centering\small
-\caption{The grid: every combination is a configuration ($7\times4\times7\times2 = 392$).}
-\begin{tabular}{@{}lll@{}}
+\begin{table}[H]\centering\small
+\caption{The four settings and the values tested: $7 \times 4 \times 7 \times 2 = 392$ versions.}\label{tab:grid}
+\begin{tabular}{@{}ll@{}}
 \toprule
-Setting & Values & Role \\
+Setting & Values tested \\
 \midrule
-$N$, number of stocks & 2, 3, 4, 5, 7, 10, 20 & concentration (always $\ge 2$ assets) \\
-$L$, lookback (months) & 3, 6, 9, 12 & horizon of the momentum signal \\
-$s$, portfolio stop & none, 10\%, 15\%, 20\%, 25\%, 35\%, 50\% & loss at which the year is abandoned \\
-$f$, market filter & off, on & step aside in market downtrends \\
+$N$, number of stocks & 2, 3, 4, 5, 7, 10, 20 \\
+$L$, months of past return & 3, 6, 9, 12 \\
+$s$, portfolio stop & none, 10\%, 15\%, 20\%, 25\%, 35\%, 50\% \\
+Market filter & off, on \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Optimisation method: walk-forward selection}
+\subsection{Optimisation: a walk-forward search}\label{sec:optim}
 
-Our optimisation is a grid search judged walk-forward. We did not pick parameters from one
-in-sample fit. We let the data choose \emph{how} to use the grid, imitating what an investor could have
-done in real time:
+\textbf{What we optimised.} The four settings above, over all 392 combinations.
 
-\begin{enumerate}[leftmargin=*]
-\item Backtest all 392 configurations from 1972 (\code{src/optimize.py: build\_grid}).
-\item Each January $Y$ from 1985 to 2018, score every configuration by its Sharpe ratio on its own
-daily excess returns from 1972 up to the decision close of $Y-1$ (expanding window).
-\item Compare six \emph{selection methods}, all written in \code{config.yaml} before any result was
-seen: \textbf{Best-1} (the top-scoring configuration), \textbf{Top-5/10/20} (equal capital in the
-best 5, 10 or 20), \textbf{Neighbourhood best} (the configuration whose neighbours in the grid score best on
-average, a common guard against isolated lucky cells), and the \textbf{Full grid} (all 392 with
-equal capital, ignoring the scores).
-\item Keep the method with the highest Sharpe over 1985--2018. This rule is applied automatically by
-\code{02\_develop.py} and saved to \code{selected\_method.json}, which the test script only reads.
-\end{enumerate}
+\textbf{How.} A walk-forward test imitates real life. Every January from 1985 to 2018 we stand at
+that date, score each of the 392 versions by its Sharpe ratio on its own past returns only, make a
+choice, and see how the choice does in the following year. We compared six ways of choosing:
+the single best version, the best 5, 10 or 20 with equal capital, the version whose neighbours in
+the grid also score well, and all 392 with equal capital. The six candidates, and the rule that
+picks the one with the highest Sharpe over 1985--2018, were written in \code{config.yaml} before we
+saw any result.
 
-\paragraph{Why this technique.} Each configuration trades only once a year, so the evidence per
-configuration is thin, and choosing the best of 392 is exposed to selection bias. A walk-forward
-contest between selection methods measures that bias directly: if the past winners keep winning,
-Best-1 or Top-$k$ should win. If not, equal weighting across the grid should win. This is the same
-logic as the finding that naive $1/N$ diversification is hard to beat with estimated weights
-\cite{dgu09}. Combining the strategies into an ensemble also follows the recommendation of the project guidelines.
+\textbf{Why this method.} Each version trades once a year, so the evidence on any single version is
+thin and picking the best of 392 can easily reward luck. The walk-forward contest measures this
+directly. If past winners keep winning, choosing the best should win. If they do not, spreading the
+capital over all of them should win. Section~\ref{sec:choice} shows the answer.
 
-\subsection{The final system: the full-grid ensemble}
+\subsection{The final system and its signal}
 
-The selected method trades all 392 configurations side by side, each with $1/392$ of the capital
-every January. Let $h_{i,c,t} = 1$ if configuration $c$ holds stock $i$ at $t$. The target weight of
-stock $i$ is
-\begin{equation}
-w_{i,t} = \frac{1}{392}\sum_{c=1}^{392} \frac{h_{i,c,t}}{N_c}.
-\end{equation}
-When all configurations are invested (e.g.\ at a January entry in a risk-on market), this reduces
-to a closed form. A stock ranked $r_L$ in the $L$-month ranking is held by every configuration with
-$N \ge r_L$, and for each $N$ there are $7 \times 2 = 14$ such configurations. Hence
-\begin{equation}\label{eq:closed}
-w_i = \frac{1}{28}\sum_{L\in\{3,6,9,12\}} H(r_L), \qquad H(r) = \sum_{N\in\{2,3,4,5,7,10,20\},\ N\ge r}\frac{1}{N},
-\end{equation}
-with $H(r) = 0$ for $r > 20$. If the market is risk-off at $d_0$, the 196 filter-on configurations
-start in cash and all weights are halved.
+The selected system trades all 392 versions side by side, each with 1/392 of the capital. A stock
+near the top of several rankings is bought by many versions and gets a large weight
+(Figure~\ref{fig:weights}). The result is a concentrated portfolio of the most extreme stocks, with
+some diversification from the versions that hold 10 or 20 names. In January 2026, SanDisk ranked
+first on all four lookbacks and received 22.5\% of the capital, the maximum possible. Six stocks
+held about 76\%.
 
-\begin{figure}[!htbp]\centering
-\includegraphics[width=0.82\linewidth]{figures/rank_weights.png}
-\caption{Entry weight contributed by one lookback ranking, $H(r)/28$. Ranks 1 and 2 receive the same
-5.6\%; weight falls quickly after rank 5. The maximum weight of a stock, rank 1 on all four lookbacks, is 22.5\%.}
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\linewidth]{rank_weights.png}
+\caption{Weight a stock receives from each of the four rankings, by its rank. A stock ranked first on
+all four rankings gets $4 \times 5.6\% = 22.5\%$.}\label{fig:weights}
 \end{figure}
 
-Equation~\eqref{eq:closed} shows what the ensemble is: a \textbf{rank-weighted, concentrated
-momentum portfolio} that rewards agreement across horizons. In January 2026, SanDisk ranked first on all
-four lookbacks and received exactly $4 \times 1.5762/28 = 22.5\%$. Western Digital (17.1\%) and
-Micron (13.0\%) followed, and six stocks held about 76\% of the capital. About 35 smaller positions
-came from the $N = 10$ and $N = 20$ configurations. During the year, each configuration applies its
-own stop and half of them follow the filter, so exposure \emph{falls gradually} after losses or in
-downtrends. In the test period the average invested share was 79\%, with a low of 20\% in March 2020.
+During the year each version applies its own stop, and half of them follow the market filter. The
+amount invested therefore falls gradually when things go wrong; there is no single all-or-nothing
+switch. In the test period the system was on average 79\% invested, with a low of 20\% in March 2020.
 
-\subsection{Signal logic: the +1 / 0 / $-$1 output}
-
-\begin{table}[!htbp]\centering\small
-\caption{Explicit signal for stock $i$ on day $t$ (\code{src/backtest.py: daily\_signals}).}
+\begin{table}[H]\centering\small
+\caption{The signal for each stock, each day.}
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
 Signal & Condition \\
 \midrule
-$+1$ (long) & At least one configuration held $i$ at the close of $t-1$. A configuration holds $i$ if $i$ is in the
-top $N$ of its $L$-month ranking at $d_0$ (eligible, $\ge$200 valid returns in 252 days), its value has not
-closed at or below $(1-s)$ of the January entry value, and, if $f$ is on, the benchmark was at or above its
-200-day SMA at the last month-end check. \\
-$0$ (flat) & Otherwise, including every stock outside the top 20 of all four rankings. \\
-$-1$ (short) & Never used: the system is long-only by design. \\
+$+1$ (long) & At least one of the 392 versions holds the stock: it was in that version's top $N$ in
+December, the version has not hit its stop (portfolio at or below $1-s$ of its January value), and,
+if its filter is on, the benchmark was at or above its 200-day average at the last month-end. \\
+$0$ (flat) & Every other case. \\
+$-1$ (short) & Never. The system only buys. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The file \code{signals\_test.csv.gz} lists, for every day of the test, the signal and target weight of
-each stock. The strategy return of day $t$ is the capital-weighted return of the positions held at
-$t-1$, minus costs.
+\subsection{Execution, costs and position sizing}
 
-\subsection{Position sizing, costs and assumptions}
-\begin{itemize}[leftmargin=*]
-\item \textbf{Sizing:} equal capital per configuration; equal amounts within a configuration; no
-rebalancing during the year; no leverage; uninvested capital earns 0\%.
-\item \textbf{Costs:} 10 bp of traded notional on every trade: January rebalancing (on the turnover between
-last year's drifted weights and the new targets), stop exits, and filter exits and re-entries.
-\item \textbf{Sharpe ratio:} annualised mean daily excess return over the T-bill rate divided by
-annualised volatility ($\sqrt{252}$ scaling).
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{timeline.png}
+\caption{Timing. Every decision uses prices up to the close of one day and is traded at the close of
+the next trading day, so no decision uses information that was not yet available.}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Costs.} Every trade pays 10 basis points (0.10\%) of the amount traded, including stop
+exits and filter switches.
+\item \textbf{Sizing.} Equal capital for each version, equal amounts for each stock inside a version.
+No leverage. Cash earns 0\%.
 \end{itemize}
 
-% ================================================================== 5
-\section{Development results (in-sample, data up to 2018)}
+% ================================================================== 4
+\section{Results and evaluation}
 
-\subsection{The best settings do not stay the best}
+\subsection{Choosing the system (data up to 2018)}\label{sec:choice}
 
-Across the 392 configurations, the correlation between Sharpe in train (1972--2000) and in
-validation (2001--2018) is $\mathbf{-0.23}$ (Spearman $-0.24$). The configurations that looked best before
-2001 did slightly \emph{worse} than average afterwards. Table~\ref{tab:dims} shows that only the
-risk-reducing dimensions behave consistently.
+The first finding decides everything else. Figure~\ref{fig:stab} compares how each version did in
+train and in validation. If good versions stayed good, the dots would rise from left to right. They
+fall: the correlation is $-0.23$. The market filter is the clearest example. It cost return before
+2001, when market falls were short, and it halved the losses of 2001--02 and 2008. A choice based
+on the past would have left it out exactly when it mattered.
 
-\begin{table}[!htbp]\centering\small
-\caption{Average over configurations by setting (\code{dimension\_effects.csv}).}\label{tab:dims}
-\begin{tabular}{@{}llrrr@{}}
-\toprule
-Setting & Value & Train Sharpe & Validation Sharpe & Validation Max DD \\
-\midrule
-Market filter & off & 0.50 & 0.27 & \m65\% \\
- & on & 0.38 & 0.55 & \m36\% \\
-\midrule
-Number of stocks $N$ & 2 & 0.34 & 0.40 & \m59\% \\
- & 20 & 0.53 & 0.45 & \m42\% \\
-\midrule
-Lookback $L$ & 3 m / 6 m & 0.34 / 0.38 & 0.33 / 0.43 & \m52\% / \m47\% \\
- & 9 m / 12 m & 0.58 / 0.47 & 0.39 / 0.49 & \m55\% / \m47\% \\
-\midrule
-Stop $s$ & 10\% & 0.44 & 0.37 & \m44\% \\
- & none & 0.44 & 0.42 & \m57\% \\
-\bottomrule
-\end{tabular}
-\end{table}
+The walk-forward contest confirms it (Figure~\ref{fig:methods}). Every method that uses past scores
+does worse than ignoring them. Holding all 392 versions has the highest Sharpe (0.65) and by far
+the smallest maximum drawdown ($-47\%$, against $-62\%$ to $-69\%$ for the others), so our rule
+selected it. Its advantage over the single best version is statistically significant ($p = 0.04$).
 
-The market filter is the clearest case. It \emph{cost} return in 1972--2000, when market falls were
-short, and roughly halved the losses of 2000--02 and 2008. Before 2010, the ten best-scoring
-configurations contained almost none with the filter on (\code{walk\_forward\_choices.csv}), so a
-choice based on past scores could not have seen this in time. More stocks and tighter stops reduce
-drawdowns in both periods. That is diversification and risk control, not an edge that can be timed.
-
-\begin{figure}[!htbp]\centering
-\begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{../data/results/02_development/heatmap_train_N_x_stop_L12_filter0.png}\caption{Train 1972--2000}\end{subfigure}
-\begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{../data/results/02_development/heatmap_validation_N_x_stop_L12_filter0.png}\caption{Validation 2001--2018}\end{subfigure}
-\caption{Sharpe ratio by $N$ (rows) and stop (columns), 12-month lookback, no filter. The best cells
-move between the two periods.}
+\begin{figure}[H]\centering
+\begin{minipage}[t]{0.47\linewidth}\centering
+\includegraphics[width=\linewidth]{stability.png}
+\caption{Sharpe of each version in train against validation. The best versions before 2001
+did slightly worse than average afterwards.}\label{fig:stab}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}\centering
+\includegraphics[width=\linewidth]{methods.png}
+\caption{Walk-forward Sharpe ratio of the six ways of choosing among the versions, 1985--2018, costs
+included.}\label{fig:methods}
+\end{minipage}
 \end{figure}
 
-\subsection{Walk-forward contest, 1985--2018}
+\subsection{Performance against SPY}
 
-\begin{table}[!htbp]\centering\small
-\caption{Selection methods, walk-forward 1985--2018, costs included. $\Delta$SR and $p$: Sharpe of the
-full grid minus that of the method, with the one-sided paired block-bootstrap $p$-value.}\label{tab:wf}
-\begin{tabular}{@{}lrrrrrrr@{}}
-\toprule
-Method & CAGR & Vol & Sharpe & Max DD & Calmar & $\Delta$SR & $p$ \\
-\midrule
-Best-1 & 11.3\% & 20.9\% & 0.46 & \m64.9\% & 0.17 & +0.19 & 0.036 \\
-Ensemble top-5 & 13.8\% & 22.2\% & 0.55 & \m62.3\% & 0.22 & +0.10 & 0.087 \\
-Ensemble top-10 & 13.7\% & 22.8\% & 0.54 & \m65.0\% & 0.21 & +0.12 & 0.050 \\
-Ensemble top-20 & 14.7\% & 23.4\% & 0.56 & \m65.2\% & 0.22 & +0.09 & 0.096 \\
-Neighbourhood best & 10.0\% & 31.7\% & 0.36 & \m69.0\% & 0.14 & +0.30 & 0.024 \\
-\hl \textbf{Full-grid ensemble (selected)} & \textbf{15.6\%} & \textbf{20.4\%} & \textbf{0.65} & \textbf{\m46.6\%} & \textbf{0.33} & -- & -- \\
-\midrule
-\emph{Initial idea (top 3, 12 m, 35\% stop)} & 17.8\% & 30.9\% & 0.58 & \m74.4\% & 0.24 & +0.07 & 0.251 \\
-Benchmark (EW to 1994, SPY after) & 11.3\% & 17.9\% & 0.50 & \m55.2\% & 0.20 & +0.15 & 0.127 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The full-grid ensemble has the highest Sharpe and the smallest drawdown, so the rule selects it. Every
-method that \emph{uses} the past scores does worse than ignoring them. Against Best-1 and the
-neighbourhood method the difference is significant at 5\%. The search did not find a best set of
-settings. It found that the robust way to use them is to hold them all. We also inspected
-alternative scoring windows (last 10 and 15 years) and Calmar as the objective. One variant
-(15-year window, top 10) reached Sharpe 0.68 with a $-61\%$ drawdown. We kept the setting fixed in
-advance; these variants are counted in the trial-sensitivity analysis of Section~\ref{sec:tests}.
-
-\subsection{In-sample performance against the benchmark}
-
-\begin{table}[!htbp]\centering\small
-\caption{Final system against the benchmark, in-sample (\code{in\_sample\_vs\_benchmark.csv}).}
-\begin{tabular}{@{}llrrrrrr@{}}
-\toprule
-Period & Series & CAGR & Vol & Sharpe & Max DD & PF & $\Delta$SR ($p$) \\
-\midrule
-Train 1972--2000 & Ensemble & 16.7\% & 20.3\% & 0.54 & \m38.4\% & 1.17 & \m0.07 (0.66) \\
- & EW members / SPY & 15.9\% & 15.4\% & 0.62 & \m43.8\% & 1.21 & \\
-Train 1995--2000 & Ensemble & 33.7\% & 29.4\% & 0.96 & \m31.3\% & 1.21 & +0.11 (0.34) \\
- & SPY & 21.0\% & 18.4\% & 0.86 & \m19.0\% & 1.22 & \\
-Validation 2001--2018 & Ensemble & 9.3\% & 17.7\% & 0.52 & \m40.8\% & 1.11 & +0.20 (0.13) \\
- & SPY & 5.7\% & 19.0\% & 0.31 & \m55.2\% & 1.08 & \\
-1995--2018 & Ensemble & 15.0\% & 21.3\% & 0.66 & \m46.6\% & 1.15 & +0.21 (0.09) \\
- & SPY & 9.3\% & 18.8\% & 0.45 & \m55.2\% & 1.11 & \\
-\bottomrule
-\end{tabular}\\[2pt]
-{\footnotesize PF: profit factor (sum of positive / sum of negative daily returns).}
-\end{table}
-
-\begin{figure}[!htbp]\centering
-\includegraphics[width=0.85\linewidth]{../data/results/02_development/equity_train_validation.png}
-\caption{In-sample equity curves (start = 100, log scale): full-grid ensemble against the benchmark
-(equal-weight members to 1994, SPY after). Shaded: validation period.}
-\end{figure}
-
-% ================================================================== 6
-\section{Out-of-sample results (2019 to 2026-10-29)}
-
-\code{03\_final\_test.py} reads the method chosen in development and runs it once on the full data.
-Every January it still decides with prices up to the previous December close only.
-
-\begin{table}[!htbp]\centering\small
-\caption{Out-of-sample performance, costs included (\code{performance.csv}).}\label{tab:oos}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrrrrrr@{}}
-\toprule
-Series & \$100 to & CAGR & Vol & Sharpe & Max DD & Calmar & PF & Beta \\
-\midrule
-\hl \textbf{Full-grid ensemble} & \textbf{636} & \textbf{26.7\%} & 30.4\% & \textbf{0.84} & \m40.8\% & \textbf{0.66} & \textbf{1.20} & 0.81 \\
-SPY (benchmark) & 345 & 17.2\% & 19.2\% & 0.78 & \textbf{\m33.7\%} & 0.51 & 1.19 & 1.00 \\
-\midrule
-\emph{Initial idea, not selected} & 6,701 & 71.3\% & 49.1\% & 1.29 & \m46.9\% & 1.52 & 1.28 & 1.53 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Benchmark choice.} SPY is the natural benchmark. The strategy picks its stocks from the
-S\&P 500, and SPY is the investable alternative an investor would hold instead, with dividends
-reinvested.
-
-\begin{figure}[!htbp]\centering
-\includegraphics[width=0.85\linewidth]{../data/results/03_final_test/equity_test.png}
-\caption{Out-of-sample equity curves, start = 100.}
-\end{figure}
-
-\begin{figure}[!htbp]\centering
-\includegraphics[width=0.85\linewidth]{../data/results/03_final_test/drawdown_test.png}
-\caption{Out-of-sample drawdowns. The deepest fall of the strategy ($-40.8\%$) runs from 2026-06-22 to
-2026-07-29; SPY's deepest ($-33.7\%$) is the March 2020 crash.}
-\end{figure}
-
-\begin{table}[!htbp]\centering\small
-\caption{Calendar-year returns in the test period.}
-\begin{tabular}{@{}lrrrrrrrr@{}}
-\toprule
- & 2019 & 2020 & 2021 & 2022 & 2023 & 2024 & 2025 & 2026$^*$ \\
-\midrule
-Ensemble & +17.9\% & +24.9\% & +54.3\% & \m13.1\% & +6.9\% & +34.4\% & +12.2\% & +99.6\% \\
-SPY & +31.2\% & +18.4\% & +28.7\% & \m18.2\% & +26.2\% & +24.9\% & +17.7\% & +13.7\% \\
-\bottomrule
-\end{tabular}\\[2pt]
-{\footnotesize $^*$ To 2026-10-29.}
-\end{table}
-
-\subsection{Statistical tests}\label{sec:tests}
-
-\begin{itemize}[leftmargin=*]
-\item \textbf{Sharpe difference vs SPY (test).} We use a paired circular block bootstrap of daily
-excess returns (5,000 resamples, 63-day blocks, seed 42), with the null distribution centred on the observed
-difference \cite{lw08}. The difference is $+0.06$, one-sided $p = 0.39$: \textbf{not significant}.
-\item \textbf{Probabilistic Sharpe ratio (test).} The probability that the true Sharpe is above zero is
-0.99 \cite{bl14}.
-\item \textbf{Deflated Sharpe ratio (development).} The final method was the best of nine
-candidates judged on 1985--2018 (six original, three experiments). Deflating for the expected maximum of nine unskilled
-trials raises the hurdle from 0 to 0.15. The DSR is 0.998 \cite{bl14}.
-\end{itemize}
-
-Because more variants were inspected informally (Section 5.2), we checked how sensitive the DSR is
-to the number of trials. We keep the variance of the trial Sharpe ratios at that of the nine
-candidates:
-
-\begin{table}[!htbp]\centering\small
-\caption{Deflated Sharpe ratio of the selected method (1985--2018, Sharpe 0.65) by assumed number of trials.}
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
-Trials & 9 & 12 & 20 & 50 & 100 & 392 \\
-\midrule
-Hurdle Sharpe & 0.15 & 0.16 & 0.18 & 0.22 & 0.24 & 0.28 \\
-DSR & 0.998 & 0.998 & 0.997 & 0.994 & 0.991 & 0.983 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\noindent The development Sharpe stays credible even if every configuration of the grid is counted as a trial.
-
-\subsection{Analysis of the results}
-
-\paragraph{Where the excess return comes from.} Over the full years 2019--2025 the ensemble and SPY
-are nearly identical per unit of risk: Sharpe 0.76 vs 0.77, CAGR 18.0\% vs 17.2\%. The ensemble has
-the smaller drawdown ($-30.0\%$ vs $-33.7\%$). Most of the test outperformance comes from 2026 ($+99.6\%$
-vs $+13.7\%$), driven by a few memory and storage stocks (SNDK, WDC, MU, STX) that the
-closed-form weights concentrated on. The same concentration caused the test's largest loss, $-40.8\%$
-in June--July 2026. Neither a month-end filter nor an entry-value stop can react to a sharp
-reversal inside a month after a $+100\%$ run.
-
-\paragraph{Behaviour in falling markets.} Monthly returns show what the stops and the filter
-achieve. In the 31 test months in which SPY fell, the ensemble lost on average $-1.7\%$, against $-3.8\%$
-for SPY: a \emph{downside capture} of 44\%. The upside capture in rising months is 107\%. In
-2022 the ensemble lost $-13.1\%$ against $-18.2\%$. Beta to SPY is 0.81 and the correlation is
-0.51. The strategy is defensive at a monthly horizon but clearly not market-neutral: it was positive in only 32\% of
-SPY's down months.
-
-\paragraph{Where it lagged.} In 2019 and 2023 the previous year's extreme winners reversed, and the
-ensemble trailed SPY by 13 and 19 points. Both years followed a market decline (2018, 2022), and
-rebounds after declines are when momentum strategies are known to suffer most \cite{dm16}.
-
-\paragraph{Initial idea vs selected system.} The top-3 rule we started from earned far more in the
-test (Table~\ref{tab:oos}). Development data did not favour it: Sharpe 0.58 vs 0.65, with a $-74\%$ drawdown.
-Switching to it after seeing the test would be data snooping, so we report it as a rejected
-alternative.
-
-\paragraph{Bonus targets.} \emph{Superior risk-adjusted performance} requires both a higher Sharpe and a
-lower maximum drawdown than the benchmark, with statistical support. The Sharpe is higher but not
-significantly, and the drawdown is deeper. \textbf{Not achieved.} \emph{Market neutrality}: beta 0.81, so
-\textbf{not achieved}.
-
-% ================================================================== 7
-\section{Experiments tested and not selected}\label{sec:exp}
-
-After the system was fixed and the test had been run, we tried three additions. Each was judged
-\emph{on 1985--2018 only}, under the same Sharpe rule. None was selected, so the final system and its
-test results are unchanged. They can be run with \code{python 02\_develop.py --experiments beige
-beige\_change vol\_target}.
-
-\begin{table}[!htbp]\centering\small
-\caption{Later candidates, walk-forward 1985--2018 (\code{02\_development\_experiments/}).}
-\begin{tabular}{@{}lrrrrr@{}}
-\toprule
-Candidate & CAGR & Vol & Sharpe & Max DD & $\Delta$SR vs full grid ($p$) \\
-\midrule
-\hl Full-grid ensemble (selected) & 15.6\% & 20.4\% & 0.65 & \m46.6\% & -- \\
-Full grid + Beige Book filter (level) & 15.2\% & 20.6\% & 0.63 & \m52.7\% & \m0.02 (0.11) \\
-Full grid + Beige Book filter (change) & 13.8\% & 19.2\% & 0.60 & \m45.5\% & \m0.05 (0.07) \\
-Full grid, volatility-targeted & 13.2\% & 16.6\% & 0.63 & \m35.2\% & \m0.02 (0.35) \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{AI technique: a decision model reading the Fed Beige Book.} A pretrained language decision model, Jev
-(TypeSafe AI, version \code{jev-1.14.0}, pinned), read each Beige Book national summary and answered one
-fixed question with one of three labels. For the level question, ``is overall activity expanding, flat or contracting?'', the
-347 labels were 290 / 31 / 26. For the change question, ``stronger, unchanged or weaker than the previous report?'', the
-346 labels were 109 / 106 / 131. The questions, labels and risk-off rules were written in
-\code{config.yaml} before the labels were generated. A report becomes usable 7 days after its date and is read at
-month-ends, like the 200-day filter. Each experiment adds 196 configurations that use the new filter.
-
-The \code{contracting} labels fall in 1990--92, 2001--02, 2008--09 and 2020, so the model read the
-reports sensibly, but timing defeated the filter. The Beige Book describes the previous weeks, turns
-negative after prices have fallen and stays negative into the recovery. The change question
-answered \code{weaker} 38\% of the time, also in calm years, and kept the filter in cash too often.
-A word-count baseline with no model agreed with Jev on 89\% of the editions up to 2018, and on 17 of
-its 23 \code{contracting} labels, so for this question the model adds little over counting words.
-
-\paragraph{Volatility targeting.} Exposure $a_m = \min(1, \bar\sigma_m/\sigma_m)$, where $\sigma_m$ is the realised volatility of the last
-126 days and $\bar\sigma_m$ its running mean \cite{bsc15}. It cut volatility by a fifth and drawdown by 11 points, but lowered
-Sharpe by 0.02 ($p = 0.35$). A Calmar-based rule would have chosen it. We did not change the rule after seeing this.
-
-\paragraph{Discarded as invalid: a sector cap.} We asked Jev for each ticker's sector to cap picks per
-sector. When we checked the labels for lookahead, we found a bias: the model labelled 43\% of later-removed stocks as
-``unknown'', against 4\% of survivors, and unknown stocks were exempt from the cap, so the picks
-depended on which companies later survived. We removed the experiment from the pipeline.
-
-% ================================================================== 8
-\section{Pitfall analysis}\label{sec:pitfalls}
+Table~\ref{tab:perf} reports the final system against buy-and-hold SPY in the two in-sample periods
+and in the out-of-sample test. Costs are included.
 
 \begin{table}[H]\centering\small
-\caption{How the methodology addresses each pitfall.}
-\begin{tabularx}{\linewidth}{@{}p{3.1cm}X@{}}
+\caption{Performance of the final system against SPY. The last row is the strategy's Sharpe minus
+SPY's, with the bootstrap $p$-value in brackets.}\label{tab:perf}
+\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{@{}l rr rr rr@{}}
 \toprule
-Pitfall & Treatment \\
+ & \multicolumn{2}{c}{Train 1995--2000} & \multicolumn{2}{c}{Validation 2001--2018} & \multicolumn{2}{c}{\textbf{Test 2019--2026}} \\
+ \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Metric & Strategy & SPY & Strategy & SPY & \textbf{Strategy} & \textbf{SPY} \\
 \midrule
-\textbf{Lookahead bias} & Decide at the close of $t$, trade at $t+1$, for the ranking, the stops and the filter. Walk-forward
-scores use returns up to the decision close only. \code{02\_develop.py} truncates data at 2018-12-31 before any
-computation (with an assertion). Beige Book reports are usable only 7 days after their date. \\
-\textbf{Survivorship bias} & Point-in-time membership including later-delisted stocks. Failures (Lehman, WorldCom, SVB,
-Signature) are in the data. A delisted stock is held at its last price, equivalent to cash. Residual: delisting returns
-are not modelled. \\
-\textbf{Overfitting} & The train--validation correlation of $-0.23$ was measured explicitly. We chose a \emph{method}, not
-parameters, judged walk-forward. The selected system has no tuned parameter. The deflated Sharpe stays above 0.98
-even with 392 trials. \\
-\textbf{Data snooping} & The grid, the six candidate methods and the selection rule were fixed in \code{config.yaml}
-before results. The test was run once. The three later experiments were judged on pre-2019 data only, none was
-selected, and all are disclosed. The better-performing initial idea was not adopted after seeing the test. \\
-\textbf{Pretrained model leakage} & The final system uses no pretrained model. The Beige Book experiments asked Jev to
-read text, not forecast. They were compared with a word count that cannot leak and were not selected. The sector-cap
-experiment was discarded precisely because its labels leaked survival information. \\
-\textbf{Benchmark} & SPY is used for every comparison from 1995. The pre-1995 equal-weight index is labelled and used
-otherwise only as a trend signal. \\
-\textbf{Costs} & 10 bp on every trade, including stop exits and filter switches. \\
+\$100 becomes & 572 & 315 & 495 & 269 & \textbf{636} & 345 \\
+Annual return (CAGR) & 33.7\% & 21.0\% & 9.3\% & 5.7\% & \textbf{26.7\%} & 17.2\% \\
+Annual volatility & 29.4\% & 18.4\% & 17.7\% & 19.0\% & 30.4\% & \textbf{19.2\%} \\
+Sharpe ratio & 0.96 & 0.86 & 0.52 & 0.31 & \textbf{0.84} & 0.78 \\
+Maximum drawdown & \m31.3\% & \m19.0\% & \m40.8\% & \m55.2\% & \m40.8\% & \textbf{\m33.7\%} \\
+Profit factor & 1.21 & 1.22 & 1.11 & 1.08 & \textbf{1.20} & 1.19 \\
+\midrule
+Sharpe difference & \multicolumn{2}{c}{+0.11 ($p = 0.34$)} & \multicolumn{2}{c}{+0.20 ($p = 0.13$)} & \multicolumn{2}{c}{+0.06 ($p = 0.39$)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In every period the strategy earns more than SPY and has a higher Sharpe ratio. None of the Sharpe
+differences is statistically significant on its own. Over the full train period 1972--2000, measured
+against the average index member, the strategy has a CAGR of 16.7\% and a Sharpe of 0.54.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\linewidth]{equity_in_sample.png}
+\caption{In-sample equity curves, 1995--2018, starting at 100.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\linewidth]{equity_test.png}
+\caption{Out-of-sample test, 2019 to 29 October 2026. Top: equity curves starting at 100. Bottom: how
+far each portfolio is below its previous high.}\label{fig:test}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\linewidth]{yearly_returns.png}
+\caption{Returns by calendar year in the test period. *2026 up to 29 October.}\label{fig:yearly}
+\end{figure}
+
+\subsection{Reading the out-of-sample results}
+
+\textbf{Most of the extra return comes from 2026.} Up to the end of 2025 the strategy and SPY are
+almost equal per unit of risk (Sharpe 0.76 against 0.77). In 2026 a few memory and storage stocks
+(SanDisk, Western Digital, Micron, Seagate) doubled the portfolio. The same stocks then caused the
+largest loss of the test, $-40.8\%$ between 22 June and 29 July 2026. A month-end filter and a
+stop measured from the January value cannot react to a sharp reversal inside a month.
+
+\textbf{The risk rules work in falling markets.} In the 31 months in which SPY fell, the strategy lost
+on average 1.7\% against 3.8\% for SPY. In 2022 it lost 13\% against 18\%. Its beta to SPY is 0.81.
+
+\textbf{It lags after market declines.} In 2019 and 2023, the years after the falls of 2018 and 2022,
+the previous year's winners reversed and the strategy trailed SPY by 13 and 19 points.
+
+\textbf{Statistical tests.} We tested the Sharpe difference against SPY with a block bootstrap (5,000
+resamples of 63-day blocks): $+0.06$, $p = 0.39$, not significant. The probability that the
+strategy's true Sharpe is above zero is 0.99. The Deflated Sharpe Ratio on 1985--2018, which
+corrects for having tried nine methods, is above 0.99, and stays at 0.98 even if all 392 versions
+are counted as attempts.
+
+\textbf{Bonus targets.} Not achieved. The Sharpe is higher than SPY's but not significantly, and the
+maximum drawdown is deeper. The strategy is long-only, so it is not market-neutral.
+
+\subsection{Additions tested and not selected}
+
+After the system was fixed we tried three additions. Each was judged on the data up to 2018 only,
+with the same rule. None beat the original, so the final system and its test did not change.
+
+\begin{table}[H]\centering\small
+\caption{Walk-forward results of the three additions, 1985--2018.}
+\begin{tabularx}{\linewidth}{@{}Xrrr@{}}
+\toprule
+Candidate & CAGR & Sharpe & Max drawdown \\
+\midrule
+\textbf{All 392 versions (selected)} & \textbf{15.6\%} & \textbf{0.65} & \m46.6\% \\
++ market filter from the Fed's Beige Book, level of activity (AI model) & 15.2\% & 0.63 & \m52.7\% \\
++ market filter from the Fed's Beige Book, change in tone (AI model) & 13.8\% & 0.60 & \m45.5\% \\
++ volatility targeting & 13.2\% & 0.63 & \m35.2\% \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-% ================================================================== 9
+\textbf{An AI model reading the Beige Book.} The Beige Book is the Federal Reserve's report on the US
+economy, published eight times a year. A pretrained language model (Jev, by TypeSafe AI) read the
+summary of each of the 348 editions since 1983 and labelled the economy as expanding, flat or
+contracting. The filter leaves the market while the latest report says contracting. The model read
+the reports sensibly: its ``contracting'' labels fall in 1990--92, 2001--02, 2008--09 and 2020. But
+the report describes the previous weeks, so it turns negative after prices have fallen and stays
+negative into the recovery. A second version, based on the change in tone between reports, sat in
+cash too often.
+
+\textbf{Volatility targeting.} Investing less when the portfolio's recent swings are large cut the
+maximum drawdown by 11 points, but gave up slightly more return than risk. Our rule looks at Sharpe
+only, and we did not change the rule after seeing this.
+
+% ================================================================== 5
+\section{Pitfall analysis}
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.3cm}X@{}}
+\toprule
+Pitfall & How we address it \\
+\midrule
+\textbf{Lookahead bias} & Every decision is made at one close and traded at the next. Walk-forward
+scores use past returns only. The development script cannot load data after 2018. \\
+\textbf{Survivorship bias} & Index membership as it was on each day, including companies that later
+failed. Failures such as Lehman and WorldCom are in the price data. \\
+\textbf{Overfitting} & We measured that past winners do not repeat, and chose a system with no tuned
+setting. We select a method, not parameters, and judge it walk-forward. \\
+\textbf{Data snooping} & The grid, the candidates and the selection rule were fixed before results.
+The test was run once. The three later additions were judged on pre-2019 data only and are all
+reported. We did not switch to our initial top-3 idea after seeing that it earned more in the test. \\
+\textbf{Pretrained model leakage} & The final system uses no pretrained model. In the Beige Book
+experiment the model only read text, was checked against a simple word count (89\% agreement), and
+was not selected. A sector-cap experiment was discarded because the model's sector labels revealed
+which companies survived. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ================================================================== 6
 \section{Conclusion}
 
 \subsection{What worked}
-\begin{itemize}[leftmargin=*]
-\item \textbf{The process.} A pre-registered walk-forward contest gave a clear and statistically supported
-answer: past scores do not identify the best configuration, and equal capital across the grid beats every
-score-based method (significantly against Best-1 and the neighbourhood method).
-\item \textbf{Risk control through the ensemble.} The 392 independent stops and filters make exposure fall gradually.
-In development the ensemble's drawdown ($-46.6\%$) is far smaller than that of any score-based method
-($-62\%$ to $-69\%$). In the test the monthly downside capture is 44\%.
-\item \textbf{Out-of-sample return.} CAGR 26.7\% vs 17.2\% for SPY, and a positive Sharpe with probability 0.99.
+\begin{itemize}
+\item \textbf{The process gave a clear answer.} Past performance does not identify the best version of
+the rule. Holding all versions beat every method that tried to choose.
+\item \textbf{Risk control.} The 392 separate stops and filters reduce exposure gradually. The system
+lost less than half of what SPY lost in falling months.
+\item \textbf{Return.} Out of sample the strategy earned 26.7\% a year against 17.2\% for SPY.
 \end{itemize}
 
 \subsection{What did not work}
-\begin{itemize}[leftmargin=*]
-\item The risk-adjusted edge over SPY is small and not significant ($p = 0.39$). Over 2019--2025 it is nil.
-\item The Beige Book filters and volatility targeting did not improve the development Sharpe.
-\item The maximum drawdown is deeper than SPY's, so the bonus is not achieved.
+\begin{itemize}
+\item \textbf{No proven edge per unit of risk.} The Sharpe advantage over SPY is small and not
+significant, and before 2026 it is zero.
+\item \textbf{The additions.} Neither the AI-based Beige Book filter nor volatility targeting improved
+the Sharpe ratio.
 \end{itemize}
 
 \subsection{Weaknesses}
-\begin{itemize}[leftmargin=*]
-\item \textbf{Concentration.} Up to 22.5\% in one stock and about 76\% in six. Returns depend on a few names and
-themes, and volatility is 1.5 times SPY's.
-\item \textbf{Single rebalancing date.} Everything is decided at the turn of the year, so results are exposed to
-the choice of date (``timing luck'') and to January reversals of past winners.
-\item \textbf{Slow exits.} The filter is read monthly. The stop acts on whole configurations and only against the
-entry value, so it does not protect gains.
-\item \textbf{Long-only.} Beta 0.81; no short leg, so no market neutrality.
-\item \textbf{Simplifications.} Flat 10 bp costs (understated before the 2000s); no delisting returns; two share
-classes of one company can both be bought; four minor timing simplifications (Appendix~\ref{app:simpl}).
+\begin{itemize}
+\item \textbf{Concentration.} Up to 22.5\% in one stock and about three quarters in six. Volatility is
+1.5 times SPY's, and one year drives the result.
+\item \textbf{One trading date.} Everything is decided at the turn of the year, so the result depends
+on that date.
+\item \textbf{Slow exits.} The filter is read once a month, and the stop does not protect gains made
+during the year.
+\item \textbf{Backtest simplifications.} Costs are a flat 10 bp, which understates the costs of the
+early decades. A delisted stock is kept at its last price.
 \end{itemize}
 
-\subsection{Future developments}
-Staggered rebalancing (twelve monthly tranches) to remove timing luck. Per-stock or trailing stops.
-Delisting returns. A cap on single-name and sector weight from point-in-time sector data. A fresh holdout to evaluate
-the later experiments, since the current test period has already been seen.
+A natural next step is to split the capital into twelve monthly tranches, so that the result no
+longer depends on a single trading date.
 
-% ================================================================== 10
+% ================================================================== 7
 \section{Contribution statement}
-\begin{itemize}[leftmargin=*]
+\begin{itemize}
 \item \textbf{Edoardo Cocciò:} \todo{role}
 \item \textbf{Mattia Sebastiani:} \todo{role}
 \item \textbf{Simone Filosofi:} \todo{role}
@@ -669,62 +439,12 @@ the later experiments, since the current test period has already been seen.
 \end{itemize}
 
 \section{AI tools used}
-\begin{itemize}[leftmargin=*]
-\item \textbf{Claude Code (Anthropic):} we used it to review our code, analyse the saved results, and help draft
-and typeset this report. Every number in the report comes from our scripts and their saved outputs, and we checked
-the text against them.
-\item \todo{Other assistants used by the team, and for what (e.g.\ coding, debugging, slides).}
-\item \textbf{Jev decision model (TypeSafe AI):} not an assistant but a component of the Beige Book
-experiments (Section~\ref{sec:exp}); its saved labels are in \code{data/beige\_book/}.
+\begin{itemize}
+\item \textbf{Claude Code (Anthropic):} we used it to review our code, analyse the saved results, and
+help draft and typeset this report. Every number comes from our scripts and their saved outputs.
+\item \todo{Other assistants used, and for what.}
+\item \textbf{Jev (TypeSafe AI):} not an assistant but the language model used inside the Beige Book
+experiment.
 \end{itemize}
-
-% ================================================================== refs
-\begin{thebibliography}{9}\small
-\bibitem{bl14} D.~H. Bailey and M.~López de Prado (2014). The Deflated Sharpe Ratio: correcting for selection bias,
-backtest overfitting and non-normality. \emph{Journal of Portfolio Management}, 40(5).
-\bibitem{bsc15} P.~Barroso and P.~Santa-Clara (2015). Momentum has its moments. \emph{Journal of Financial Economics}, 116(1).
-\bibitem{dm16} K.~Daniel and T.~J. Moskowitz (2016). Momentum crashes. \emph{Journal of Financial Economics}, 122(2).
-\bibitem{dgu09} V.~DeMiguel, L.~Garlappi and R.~Uppal (2009). Optimal versus naive diversification: how inefficient is the
-1/N portfolio strategy? \emph{Review of Financial Studies}, 22(5).
-\bibitem{faber07} M.~T. Faber (2007). A quantitative approach to tactical asset allocation. \emph{Journal of Wealth Management}, 9(4).
-\bibitem{jt93} N.~Jegadeesh and S.~Titman (1993). Returns to buying winners and selling losers: implications for stock
-market efficiency. \emph{Journal of Finance}, 48(1).
-\bibitem{lw08} O.~Ledoit and M.~Wolf (2008). Robust performance hypothesis testing with the Sharpe ratio. \emph{Journal of
-Empirical Finance}, 15(5).
-\end{thebibliography}
-
-% ================================================================== appendix
-\clearpage
-\appendix
-\section{Reproducibility}
-Python 3.13, pinned packages in \code{requirements.txt}; all settings in \code{config.yaml}; seed 42 for the
-bootstrap (the only random component); all paths relative to the repository root; no data download. Run, in order:
-
-\begin{center}\small
-\begin{tabularx}{\linewidth}{@{}lp{6.6cm}X@{}}
-\toprule
-Step & Command & Output folder in \code{data/results/} \\
-\midrule
-1 & \code{python 01\_validate\_data.py} & \code{01\_data\_validation/} \\
-2 & \code{python 02\_develop.py} & \code{02\_development/} (writes \code{selected\_method.json}) \\
-3 & \code{python 03\_final\_test.py} & \code{03\_final\_test/} \\
-opt. & \code{python 02\_develop.py --experiments} \code{beige beige\_change vol\_target} & \code{02\_development\_experiments/} \\
-\bottomrule
-\end{tabularx}
-\end{center}
-The Beige Book labels come from a non-deterministic API call (\code{experiment\_build\_beige\_book.py}, key read from the
-environment); the scripts read the saved labels, so no API call is needed to reproduce the results.
-
-\section{Backtest simplifications}\label{app:simpl}
-While checking the backtest code we identified four simplifications. Their effect is small, and we
-kept them so that every number in this report comes from the same code:
-\begin{enumerate}[leftmargin=*]
-\item Tradeability is checked on the decision day only; a stock without a price on the entry day is bought at its last price.
-\item A filter-on configuration in cash and already below its stop can re-enter for one day before the stop exits it
-(4 of 392 configurations to 2018; no method's Sharpe changes at four decimals).
-\item When the filter turns positive at the December close, last year's picks are bought back on the first day and
-then rotated into the new picks at the same close, which overstates that day's costs.
-\item The cost of the January trades is booked on the following day's return.
-\end{enumerate}
 
 \end{document}

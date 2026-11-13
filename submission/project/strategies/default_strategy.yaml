@@ -1,0 +1,23 @@
+# Final system: human-readable specification. All numeric settings live in config.yaml.
+name: extreme_momentum_full_grid_ensemble
+universe: S&P 500 members on the last trading day of the prior year (point-in-time),
+  tradeable that day, with >= 200 valid daily returns in the last 252
+building_block:              # one "configuration" = one simple momentum rule
+  ranking: total return over the lookback window to the December close (adjusted close)
+  picks: the N stocks with the highest return
+  weighting: equal initial weight, no rebalancing during the year
+  rebalance: annual, decided at the December close, executed at the next close
+  portfolio_stop: sell everything at the next close if the value closes >= stop below the January entry value; cash until January
+  market_filter: if on, at each month-end close compare the SPY total-return index (equal-weight
+    S&P 500 members before 1995) with its 200-day SMA; below -> sell at the next close, back above -> buy the picks again
+grid:                         # 7 x 4 x 7 x 2 = 392 configurations
+  n_holdings: [2, 3, 4, 5, 7, 10, 20]
+  lookback_months: [3, 6, 9, 12]
+  stop: [none, 10%, 15%, 20%, 25%, 35%, 50%]
+  market_filter: [off, on]
+ensemble: equal capital in every configuration of the grid, each January
+  (selected by walk-forward validation on 1985-2018 among best-1, top-5/10/20, neighbourhood and full grid)
+signal: +1 (long) for a stock while at least one configuration holds it, 0 (flat) otherwise; no short leg
+cash_return: 0
+leverage: none
+transaction_cost_bp_per_trade: 10
