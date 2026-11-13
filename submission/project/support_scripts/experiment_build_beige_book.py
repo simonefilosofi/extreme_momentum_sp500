@@ -12,6 +12,7 @@ from urllib.request import urlopen, urlretrieve
 import pandas as pd
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repository root, for src
 from src.data import ROOT, load_config
 from src.jev import ask_jev
 

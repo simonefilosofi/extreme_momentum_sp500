@@ -70,7 +70,7 @@ python -m unittest discover tests    # Jev request helper
 ### Rebuilding the Beige Book labels
 
 You do not need this to run anything above. The experiments read the saved labels in
-`data/beige_book/`. `experiment_build_beige_book.py` produced them once by downloading the summaries
+`data/beige_book/`. `support_scripts/experiment_build_beige_book.py` produced them once by downloading the summaries
 and asking the Jev decision model to label each one. Jev's answers vary between calls, so a
 rerun may change a few labels. The script reads the API key from the environment variable
 `TYPESAFE_API_KEY`. To rerun it, delete the saved files, then:
@@ -78,7 +78,7 @@ rerun may change a few labels. The script reads the API key from the environment
 ```bash
 cp .env.example .env                 # then replace the placeholder in .env with your key
 set -a && source .env && set +a      # load the key into the environment
-python experiment_build_beige_book.py
+python support_scripts/experiment_build_beige_book.py
 ```
 
 `.env` is ignored by git. Do not commit it or include it in the submission.
@@ -98,9 +98,10 @@ src/metrics.py              performance metrics, block bootstrap, Deflated Sharp
 src/plots.py                charts
 src/beige.py                experiment: Beige Book labels, regime filters, word-count baseline, self-check
 src/voltarget.py            experiment: volatility targeting of a return series, self-check
-src/jev.py                  request helper for the Jev decision model (used by experiment_build_beige_book.py only)
-experiment_build_beige_book.py      rebuilds the Beige Book labels (network and API key)
-.env.example                placeholder for the API key used by experiment_build_beige_book.py
+src/jev.py                  request helper for the Jev decision model (used by support_scripts/experiment_build_beige_book.py only)
+support_scripts/experiment_build_beige_book.py   rebuilds the Beige Book labels (network and API key)
+support_scripts/make_report_figures.py           builds the report figures in docs/figures/ from the saved results
+.env.example                placeholder for the API key used by support_scripts/experiment_build_beige_book.py
 tests/                      unit tests of the request helper
 strategies/default_strategy.yaml   plain-language specification of the final system
 data/prices/                daily prices (five parquet parts, read together)
@@ -110,7 +111,7 @@ data/TB3MS.csv              3-month T-bill (FRED), risk-free rate
 data/beige_book/            Beige Book national summaries and their Jev labels
 data/results/               outputs of every step
 docs/                       final report (report.pdf, source report.tex) and its figures, rebuilt from the
-                            saved results by: python docs/make_report_figures.py
+                            saved results by: python support_scripts/make_report_figures.py
 ```
 
 ## Data sources

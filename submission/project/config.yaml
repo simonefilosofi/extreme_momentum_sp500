@@ -67,7 +67,7 @@ walk_forward:
 # Optional experiments, tested in development and not selected. They are off by default and
 # run only with: python 02_develop.py --experiments beige beige_change vol_target
 # ---------------------------------------------------------------------------------------------
-# Fed Beige Book national summaries, read once by a decision model (experiment_build_beige_book.py).
+# Fed Beige Book national summaries, read once by a decision model (support_scripts/experiment_build_beige_book.py).
 # The question, the criteria and the risk-off rule were fixed before any label was generated.
 # The resulting regime is a third market-filter value ("beige"), traded only by the candidate
 # "Full grid + Beige Book" (equal capital in the grid above plus its 196 Beige configurations).

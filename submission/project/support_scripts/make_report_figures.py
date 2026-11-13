@@ -1,6 +1,6 @@
 """Figures of docs/report.tex, built from the saved results. Run from the repository root:
 
-    python docs/make_report_figures.py
+    python support_scripts/make_report_figures.py
 
 The equity curves rerun the final system (about 20 s), exactly as 03_final_test.py does.
 """
