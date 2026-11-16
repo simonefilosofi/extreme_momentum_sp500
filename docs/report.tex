@@ -305,6 +305,16 @@ against the average index member, the strategy has a CAGR of 16.7\% and a Sharpe
 \end{figure}
 
 \begin{figure}[H]\centering
+\includegraphics[width=0.82\linewidth]{yearly_returns_train.png}
+\caption{Returns by calendar year in the train period against SPY, 1995--2000.}\label{fig:yearly-train}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\linewidth]{yearly_returns_validation.png}
+\caption{Returns by calendar year in the validation period, 2001--2018.}\label{fig:yearly-valid}
+\end{figure}
+
+\begin{figure}[H]\centering
 \includegraphics[width=0.82\linewidth]{equity_test.png}
 \caption{Out-of-sample test, 2019 to 29 October 2026. Top: equity curves starting at 100. Bottom: how
 far each portfolio is below its previous high.}\label{fig:test}
@@ -433,10 +443,15 @@ longer depends on a single trading date.
 % ================================================================== 7
 \section{Contribution statement}
 \begin{itemize}
-\item \textbf{Edoardo Cocciò:} \todo{role}
-\item \textbf{Mattia Sebastiani:} \todo{role}
-\item \textbf{Simone Filosofi:} \todo{role}
-\item \textbf{Matteo Perrucci:} \todo{role}
+\item \textbf{Edoardo Cocciò:} designed and tested the extensions to the base strategy (the Beige
+Book regime filter and volatility targeting) and prepared an alternative presentation.
+\item \textbf{Simone Filosofi:} set up the project, collected and prepared the data, and defined the
+initial strategy and its first write-up.
+\item \textbf{Matteo Perrucci:} built, together with Mattia, the backtesting and walk-forward
+optimisation pipeline, focusing on the backtest engine and the parameter search.
+\item \textbf{Mattia Sebastiani:} built, together with Matteo, the backtesting and walk-forward
+optimisation pipeline, focusing on data validation, the out-of-sample test and performance
+evaluation; wrote this report and prepared the presentation.
 \end{itemize}
 
 \section{AI tools used}

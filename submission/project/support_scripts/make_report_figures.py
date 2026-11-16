@@ -166,23 +166,34 @@ def equity_test(strat, spy):
     save(fig, "equity_test.png")
 
 
-def yearly():
-    y = pd.read_csv(RES / "03_final_test" / "yearly_returns_test.csv", index_col="year").iloc[:, :2]
-    labels = [str(i) if i != y.index[-1] else f"{i}*" for i in y.index]
+def _yearly_bars(y, labels, name, ylim, width=7.2):
     x = np.arange(len(y))
-    fig, ax = plt.subplots(figsize=(7.2, 2.7), layout="constrained")
+    fig, ax = plt.subplots(figsize=(width, 2.7), layout="constrained")
     for k, (col, colour, label) in enumerate(zip(y.columns, [STRAT, SPY], ["Strategy", "SPY"])):
         bars = ax.bar(x + (k - 0.5) * 0.38, y[col], width=0.38, color=colour, label=label)
         for b, v in zip(bars, y[col]):
+            if len(y) > 12:  # too many bars for readable value labels
+                break
             ax.text(b.get_x() + b.get_width() / 2, v + (0.02 if v >= 0 else -0.02), f"{v:+.0%}",
                     ha="center", va="bottom" if v >= 0 else "top", fontsize=7.5)
     ax.axhline(0, color=INK, lw=0.8)
-    ax.set_xticks(x, labels)
+    ax.set_xticks(x, labels, fontsize=8 if len(y) > 12 else None)
     ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
-    ax.set(ylabel="Return in the year", ylim=(-0.32, 1.15))
+    ax.set(ylabel="Return in the year", ylim=ylim)
     ax.grid(axis="x", visible=False)
     ax.legend(loc="upper left", ncols=2)
-    save(fig, "yearly_returns.png")
+    save(fig, name)
+
+
+def yearly():
+    """Returns by calendar year: test (2019+), and the two in-sample periods against SPY."""
+    y = pd.read_csv(RES / "03_final_test" / "yearly_returns_test.csv", index_col="year").iloc[:, :2]
+    labels = [str(i) if i != y.index[-1] else f"{i}*" for i in y.index]
+    _yearly_bars(y, labels, "yearly_returns.png", (-0.32, 1.15))
+    d = pd.read_csv(RES / "02_development" / "yearly_returns_development.csv", index_col="year").iloc[:, :2]
+    train, valid = d.loc[1995:2000], d.loc[2001:2018]
+    _yearly_bars(train, [str(i) for i in train.index], "yearly_returns_train.png", (-0.25, 0.95))
+    _yearly_bars(valid, [str(i) for i in valid.index], "yearly_returns_validation.png", (-0.45, 0.75))
 
 
 def main():
