@@ -154,7 +154,7 @@ def equity_test(strat, spy):
     _money(ax)
     ax.set_yticks([100, 200, 400, 800])
     ax.set(ylabel="Value (start = 100, log scale)")
-    ax.legend(loc="upper left", ncols=2)
+    ax.legend(loc="upper right" if len(y) > 12 else "upper left", ncols=2)
     for series, colour in [(s, STRAT), (b, SPY)]:
         draw = series / series.cummax() - 1
         dd.plot(draw.index, draw, color=colour, lw=1.0)
@@ -171,17 +171,17 @@ def _yearly_bars(y, labels, name, ylim, width=7.2):
     fig, ax = plt.subplots(figsize=(width, 2.7), layout="constrained")
     for k, (col, colour, label) in enumerate(zip(y.columns, [STRAT, SPY], ["Strategy", "SPY"])):
         bars = ax.bar(x + (k - 0.5) * 0.38, y[col], width=0.38, color=colour, label=label)
+        dense = len(y) > 12  # many bars: vertical labels so they do not overlap
         for b, v in zip(bars, y[col]):
-            if len(y) > 12:  # too many bars for readable value labels
-                break
             ax.text(b.get_x() + b.get_width() / 2, v + (0.02 if v >= 0 else -0.02), f"{v:+.0%}",
-                    ha="center", va="bottom" if v >= 0 else "top", fontsize=7.5)
+                    ha="center", va="bottom" if v >= 0 else "top", fontsize=6.5 if dense else 7.5,
+                    rotation=90 if dense else 0)
     ax.axhline(0, color=INK, lw=0.8)
     ax.set_xticks(x, labels, fontsize=8 if len(y) > 12 else None)
     ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
     ax.set(ylabel="Return in the year", ylim=ylim)
     ax.grid(axis="x", visible=False)
-    ax.legend(loc="upper left", ncols=2)
+    ax.legend(loc="upper right" if len(y) > 12 else "upper left", ncols=2)
     save(fig, name)
 
 
@@ -193,11 +193,36 @@ def yearly():
     d = pd.read_csv(RES / "02_development" / "yearly_returns_development.csv", index_col="year").iloc[:, :2]
     train, valid = d.loc[1995:2000], d.loc[2001:2018]
     _yearly_bars(train, [str(i) for i in train.index], "yearly_returns_train.png", (-0.25, 0.95))
-    _yearly_bars(valid, [str(i) for i in valid.index], "yearly_returns_validation.png", (-0.45, 0.75))
+    _yearly_bars(valid, [str(i) for i in valid.index], "yearly_returns_validation.png", (-0.55, 0.85))
+
+
+def heatmaps():
+    """Appendix: Sharpe of the single rule by N and stop (12-month lookback, filter off), train vs validation."""
+    from matplotlib.colors import LinearSegmentedColormap
+    cmap = LinearSegmentedColormap.from_list("report", ["#ffffff", "#9fc6d2", STRAT, "#0b3a49"])
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.0), layout="constrained")
+    for ax, period, title in zip(axes, ("train", "validation"), ("Train, 1972-2000", "Validation, 2001-2018")):
+        h = pd.read_csv(RES / "02_development" / f"heatmap_{period}_N_x_stop_L12_filter0.csv", index_col=0)
+        im = ax.imshow(h.values, cmap=cmap, aspect="auto")
+        for r in range(h.shape[0]):
+            for c in range(h.shape[1]):
+                v = h.values[r, c]
+                dark = (v - h.values.min()) / (h.values.max() - h.values.min()) > 0.42
+                ax.text(c, r, f"{v:.2f}", ha="center", va="center", fontsize=7,
+                        color="white" if dark else INK, fontweight="bold" if v == h.values.max() else None)
+        ax.set_xticks(range(h.shape[1]), [c if c == "none" else c for c in h.columns], fontsize=8)
+        ax.set_yticks(range(h.shape[0]), h.index, fontsize=8)
+        ax.set(title=title, xlabel="Portfolio stop", ylabel="N, number of stocks" if period == "train" else None)
+        ax.grid(False)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        fig.colorbar(im, ax=ax, shrink=0.85, pad=0.02).ax.tick_params(labelsize=7)
+    save(fig, "heatmaps.png")
 
 
 def main():
     FIGURES.mkdir(parents=True, exist_ok=True)
+    heatmaps()
     timeline()
     rank_weights()
     stability()
