@@ -18,6 +18,9 @@ test once.
 The full report is [submission/project/docs/report.pdf](submission/project/docs/report.pdf) and
 the slides are [submission/presentation.pptx](submission/presentation.pptx).
 
+![Out-of-sample test, 2019 to October 2026: $100 in the strategy against SPY (log scale) and drawdowns.](submission/project/docs/figures/equity_test.png)
+*Out-of-sample test, 2019 to October 2026: $100 in the strategy against SPY (log scale) and drawdowns.*
+
 ## The idea
 
 Momentum means that stocks that rose a lot tend to keep rising for some months. Our hypothesis
@@ -53,6 +56,9 @@ falls s below its January value, sell everything and wait in cash until next Jan
 market filter on, at each month-end sell when SPY is below its 200-day average and buy again
 when it is back above.
 
+![One year of the rule: decide, trade, check the stop and the filter, rebalance next January.](submission/project/docs/figures/timeline.png)
+*One year of the rule: decide, trade, check the stop and the filter, rebalance next January.*
+
 | Setting | Values | Count |
 |---|---|---|
 | N, number of stocks | 2, 3, 4, 5, 7, 10, 20 | 7 |
@@ -74,6 +80,12 @@ result.
 above every method that tries to choose, with a maximum drawdown of −47% against −62% to −69%
 for the others. So the final system holds every version.
 
+![The 392 versions grouped by their train Sharpe: the best fifth in train became the worst in validation.](submission/project/docs/figures/stability.png)
+*The 392 versions grouped by their train Sharpe: the best fifth in train became the worst in validation.*
+
+![Walk-forward Sharpe of the six ways of choosing](submission/project/docs/figures/methods.png)
+*Walk-forward Sharpe 1985 to 2018 for the six ways of choosing: holding all 392 wins.*
+
 **The final system.** Each version gets 1/392 of the capital. A stock's signal is +1 when at
 least one live version holds it and 0 otherwise; the system only buys. Decisions are made at
 one close and traded at the next, with 10 bp per trade and no leverage. A stock at the top of
@@ -93,11 +105,17 @@ all four rankings can reach 22.5% of the portfolio; in January 2026 six stocks h
 Return and Sharpe beat SPY in both periods, but the Sharpe differences (+0.11, p = 0.34 and
 +0.20, p = 0.13) are not statistically significant.
 
+![In sample, 1995 to 2018: $100 grew to $2,833 against $847 for SPY.](submission/project/docs/figures/equity_in_sample.png)
+*In sample, 1995 to 2018: $100 grew to $2,833 against $847 for SPY.*
+
 **Out of sample, 2019 to October 2026**, run once: 26.7% a year against 17.2%, Sharpe 0.84
 against 0.78, drawdown −40.8% against −33.7%. Most of the extra return came in 2026: until 2025
 the two Sharpe ratios were the same (0.76 vs 0.77), then a few memory stocks doubled the
 portfolio and caused its largest fall. The risk rules did help when the market fell: in the 31
 months SPY fell, the strategy lost 1.7% on average against 3.8%.
+
+![Return in each test year (2026 through October).](submission/project/docs/figures/yearly_returns.png)
+*Return in each test year (2026 through October).*
 
 ## Additions tested, not selected
 
